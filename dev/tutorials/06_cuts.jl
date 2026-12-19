@@ -54,31 +54,19 @@ function decompose()
 end
 nothing #hide
 
-# Each search solves the decomposition through the model:
-
-function solve!(model, decomposition, config)
-    optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
-    set_optimizer(model, optimizer)
-    optimize!(model)
-end
-nothing #hide
-
 # ## The gap without cuts
 #
-# The root bound, then a search of at most 50 nodes. The root bound:
+# The root bound, and then a search of at most 50 nodes:
 
 root_only = BranchCutPriceConfig(node_limit = 1, rmp_heuristic = false)
-model, decomposition = decompose()
-solve!(model, decomposition, root_only)
-plain_root = objective_bound(model)
+_, decomposition = decompose()
+plain_root = run_branch_and_price(BranchCutPriceWorkspace(decomposition, root_only)).root_lp_value
 @assert isapprox(plain_root, 396.2954; atol = 1e-3) #hide
-plain_root
 
-# The search:
-
-model, decomposition = decompose()
-solve!(model, decomposition, BranchCutPriceConfig(node_limit = 50))
-solution_summary(model)
+_, decomposition = decompose()
+plain = run_branch_and_price(
+    BranchCutPriceWorkspace(decomposition, BranchCutPriceConfig(node_limit = 50)))
+(plain_root, plain.status, plain.best_dual_bound)
 
 # The root bound is about 396.3, and 50 nodes do not move it: the search
 # stops at the node limit. The optimum is 440.55. The master can open
@@ -151,45 +139,28 @@ nothing #hide
 
 # It goes in the configuration with `max_cut_rounds`, which is 0 by default:
 # no separation. `min_gap_improvement = 0.0` keeps separating as long as
-# cuts are found, even if the bound moves little. The separator works on the
-# variables of one model, so each model gets its own:
+# cuts are found, even if the bound moves little.
 
-cut_settings(model) = (
+model, decomposition = decompose()
+with_cuts = BranchCutPriceConfig(
     separator = capacity_separator(model[:y]),
     max_cut_rounds = 20,
     min_gap_improvement = 0.0,
 )
-nothing #hide
-
-# The root bound with the cuts:
-
-model, decomposition = decompose()
-solve!(model, decomposition,
-    BranchCutPriceConfig(; node_limit = 1, rmp_heuristic = false, cut_settings(model)...))
-cut_root = objective_bound(model)
-@assert isapprox(cut_root, 440.395; atol = 1e-3) #hide
-cut_root
-
-# The whole search:
-
-model, decomposition = decompose()
-solve!(model, decomposition, BranchCutPriceConfig(; cut_settings(model)...))
-@assert termination_status(model) == MOI.OPTIMAL #hide
-@assert isapprox(objective_value(model), 440.55; atol = 1e-3) #hide
-solution_summary(model)
-
-# The machines opened by the optimal solution:
-
-y = model[:y]
-@assert sum(opening_data.capacity[k] * value(y[k]) for k in machines) >= total_weight - 1e-6 #hide
-[k for k in machines if value(y[k]) > 0.5]
+result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, with_cuts))
+@assert result.status == Vertigo.OPTIMAL #hide
+@assert isapprox(result.incumbent.obj_value, 440.55; atol = 1e-3) #hide
+@assert isapprox(result.root_lp_value, 440.395; atol = 1e-3) #hide
+(result.status, result.root_lp_value, result.incumbent.obj_value)
 
 # ## What changed
 #
 # The cuts raise the root bound from about 396.3 to 440.4, against an
 # optimum of 440.55, and the search proves the optimum, where 50 nodes
-# without cuts left the bound at 396.3.
-#
+# without cuts left the bound at 396.3. The node count is indicative:
+
+result.nodes_explored
+
 # Limits: the cuts must be linear in your variables (robust cuts); cuts on
 # the columns, such as subset-row cuts, are not supported. Vertigo does not
 # check that a cut is valid. How the rounds alternate with column
