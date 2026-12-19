@@ -7,6 +7,8 @@ module Reformulation
 using MathOptInterface
 const MOI = MathOptInterface
 
+using DataStructures: OrderedDict
+
 include("interface.jl")
 include("moi_types.jl")
 include("moi_utils.jl")

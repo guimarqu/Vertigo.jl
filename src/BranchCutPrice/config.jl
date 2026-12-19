@@ -44,8 +44,8 @@ Cheap to construct, copy, and compare.
   incumbent (default: `nothing`); see below. Its columns are added to the
   master; it is not a way to pass a pool of columns.
 - `primal_heuristic`: Function called at each node that is about to be
-  branched, with the master LP solution as a `Dict` from original variables
-  to values. It returns a solution, or `nothing` (default: `nothing`, no
+  branched, with the master LP solution as an `OrderedDict` from original
+  variables to values. It returns a solution, or `nothing` (default: `nothing`, no
   heuristic).
 
 # External solutions
