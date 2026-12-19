@@ -38,7 +38,7 @@ function decompose(data)
 end
 nothing #hide
 
-# ## The gap column generation leaves
+# ## What column generation leaves open
 #
 # Column generation alone:
 
@@ -50,8 +50,10 @@ optimize!(model)
 @assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
 solution_summary(model)
 
-# The bound is 1360, but no master LP solution along the way was integral:
-# there is no integer solution, so nothing proves that 1360 can be reached.
+# The bound is 1360. An integer solution comes only by luck, when a master LP
+# solution along the way happens to be integral, and that changes from one run
+# to the next. Without one that reaches the bound, the status is
+# `OTHER_LIMIT`, and nothing proves that 1360 can be reached.
 #
 # ## Branch-and-price
 #
@@ -94,7 +96,7 @@ x = model[:x]
 #
 # On a hard instance you may want an answer within limits. With a node limit,
 # the search stops with status `NODE_LIMIT`, the best solution found (if
-# any) and a valid bound. The heuristic that builds integer solutions from
+# any) and a valid bound, unless it proves the optimum before. The heuristic that builds integer solutions from
 # the columns is turned off here, to show the search without it:
 
 config = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false)
@@ -111,8 +113,8 @@ solution_summary(model)
 #
 # ## What you have, and what is next
 #
-# Column generation gave the bound 1360 with no integer solution;
-# branch-and-price found a solution of 1360 and proved it optimal.
+# Column generation gave the bound 1360, and an integer solution only by luck;
+# branch-and-price searched for one of 1360 and proved it optimal.
 #
 # Next, [identical machines](03_identical_machines.md): when several blocks
 # are copies of each other, there is no need to price them one by one.
