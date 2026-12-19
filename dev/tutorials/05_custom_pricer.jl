@@ -179,6 +179,6 @@ solution_summary(model)
 # !!! warning "Pricers and known solutions"
 #     With a pricer set by `set_pricer!`, an `initial_solution` or a
 #     `primal_heuristic` makes branch-and-price throw a `MethodError`
-#     ([issue #182](https://github.com/nablarise/Vertigo.jl/issues/182)).
+#     ([issue #182](https://github.com/guimarqu/Vertigo.jl/issues/182)).
 #
 # Next, [cuts on the original variables](06_cuts.md).

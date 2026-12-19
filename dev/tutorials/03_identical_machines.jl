@@ -161,7 +161,7 @@ solution_summary(model)
 #     On an ordinary subproblem — machines indexed `1:10` — `setup(k)`
 #     forces the setup variable to 1 in every column and gives a wrong
 #     bound: on this fleet, 5202, which charges the ten copies whatever the
-#     solution ([issue #180](https://github.com/nablarise/Vertigo.jl/issues/180)).
+#     solution ([issue #180](https://github.com/guimarqu/Vertigo.jl/issues/180)).
 #     Until it is fixed, declare each machine as a block of one copy,
 #     `[identical(Symbol(:machine, i), 1) for i in 1:10]`, which gives the
 #     right bound, 4269.25.
