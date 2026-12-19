@@ -10,7 +10,7 @@ HiGHS, which is open source:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/nablarise/Vertigo.jl")
+Pkg.add(url = "https://github.com/guimarqu/Vertigo.jl")
 Pkg.add(["JuMP", "HiGHS"])
 ```
 
