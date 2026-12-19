@@ -2,7 +2,8 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.Reformulation: compute_dual_bound_pure_master_contribution
+using Vertigo.Reformulation: compute_dual_bound_pure_master_contribution,
+    project_to_original, _SpSolution
 
 # The contribution of `y` is its reduced cost times the bound that reduced cost
 # points to: the lower bound when it is positive, the upper one when negative.
@@ -49,6 +50,40 @@ function test_reformulation_pure_master_contribution_max()
                 decomp, _ -> dual
             )
             @test contribution ≈ value atol=1e-10
+        end
+    end
+end
+
+# Issue #177: the hash of a JuMP variable depends on the address of its model,
+# so it changes from one run to the next. Here the test chooses the hash.
+struct _ProjectionKey
+    id::Int
+    hash::UInt
+end
+
+Base.hash(key::_ProjectionKey, ::UInt) = key.hash
+
+function test_reformulation_projection_order()
+    # A `Dict` iterates over these keys by increasing hash.
+    for (name, hashes) in [
+        ("increasing hashes", UInt[1, 2, 3]),
+        ("decreasing hashes", UInt[3, 2, 1])
+    ]
+        @testset "[project_to_original] order, $name" begin
+            sp1 = PricingSubproblemId(1)
+            zs = MOI.VariableIndex.(1:3)
+            builder = DWReformulationBuilder{_ProjectionKey}(minimize=true)
+            add_subproblem!(builder, sp1, 0.0, 0.0, 1.0)
+            for (i, z) in enumerate(zs)
+                add_sp_variable!(builder, sp1, z, 1.0)
+                add_mapping!(builder, _ProjectionKey(i, hashes[i]), sp1, z)
+            end
+            pool = ColumnPool()
+            sol = _SpSolution(sp1, 3.0, [(z, 1.0) for z in zs])
+            record_column!(pool, MOI.VariableIndex(101), sp1, sol, 3.0)
+
+            x = project_to_original(build(builder), pool, _ -> 0.5)
+            @test [key.id for key in keys(x)] == [1, 2, 3]
         end
     end
 end

@@ -33,7 +33,7 @@ end
     separate(separator, x) -> Vector{SeparatedCut{X}}
 
 Separate robust cuts violated by the fractional solution `x`.
-`x` is a `Dict{X,Float64}` mapping original variables to values.
+`x` is an `OrderedDict{X,Float64}` mapping original variables to values.
 """
 function separate end
 
@@ -43,7 +43,7 @@ function separate end
 Wraps a user callback for cut separation.
 
 # Fields
-- `callback`: function `(x::Dict{X,Float64}) -> Vector{SeparatedCut{X}}`.
+- `callback`: function `(x::OrderedDict{X,Float64}) -> Vector{SeparatedCut{X}}`.
 """
 struct CustomCutSeparator <: AbstractCutSeparator
     callback::Function

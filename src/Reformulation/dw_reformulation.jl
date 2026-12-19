@@ -134,12 +134,13 @@ function set_models!(
     return nothing
 end
 
-# Typed specialization: returns Dict{X,Float64} instead of Dict{Any,Float64}
+# Typed specialization: returns OrderedDict{X,Float64} instead of
+# OrderedDict{Any,Float64}
 function project_to_original(
     decomp::DWReformulation{X}, pool::AbstractColumnPool,
     master_primal_values
 ) where {X}
-    x_values = Dict{X,Float64}()
+    x_values = OrderedDict{X,Float64}()
     for (col_var, rec) in columns(pool)
         λ_val = master_primal_values(col_var)
         iszero(λ_val) && continue
