@@ -47,12 +47,14 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-plain = run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert plain.status == master_infeasible #hide
-plain.status
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, BranchCutPriceConfig())
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert termination_status(model) == MOI.INFEASIBLE #hide
+solution_summary(model)
 
 # Three machines cannot hold the tasks: column generation proves the master
-# infeasible, and there is nothing to optimise.
+# infeasible at the first node, and there is nothing to optimise.
 #
 # ## Adding the outsourcing variables
 #
@@ -87,7 +89,7 @@ set_optimizer(model, optimizer)
 optimize!(model)
 @assert termination_status(model) == MOI.OPTIMAL #hide
 @assert objective_value(model) ≈ 4689 #hide
-(termination_status(model), objective_value(model))
+solution_summary(model)
 
 # The search proves an optimum of 4689, outsourcing included. Why it works:
 # in the master LP, ``u_t`` is one more variable of the assignment row of
