@@ -63,9 +63,12 @@ end
 optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
 set_optimizer(model, optimizer)
 optimize!(model)
-ten = objective_bound(model)
-@assert isapprox(ten, 2202; atol = 1e-4) #hide
-(length(subproblem_ids(decomposition)), ten)
+@assert isapprox(objective_bound(model), 2202; atol = 1e-4) #hide
+solution_summary(model)
+
+# The number of subproblems:
+
+length(subproblem_ids(decomposition))
 
 # Ten subproblems, and every iteration prices all of them, although only two
 # distinct problems exist.
@@ -93,9 +96,12 @@ end
 optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
 set_optimizer(model, optimizer)
 optimize!(model)
-two = objective_bound(model)
-@assert isapprox(two, 2202; atol = 1e-4) #hide
-(length(subproblem_ids(decomposition)), two)
+@assert isapprox(objective_bound(model), 2202; atol = 1e-4) #hide
+solution_summary(model)
+
+# And the number of subproblems:
+
+length(subproblem_ids(decomposition))
 
 # The same bound, 2202, with two subproblems instead of ten: each iteration
 # solves two pricing problems instead of ten. The bound cannot differ: the
@@ -143,9 +149,8 @@ end
 optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
 set_optimizer(model, optimizer)
 optimize!(model)
-rented = objective_bound(model)
-@assert isapprox(rented, 4269.25; atol = 1e-3) #hide
-rented
+@assert isapprox(objective_bound(model), 4269.25; atol = 1e-3) #hide
+solution_summary(model)
 
 # The bound rises from 2202 to 4269.25: the master now balances the tasks'
 # costs against renting fewer copies. A setup variable must be binary (or
