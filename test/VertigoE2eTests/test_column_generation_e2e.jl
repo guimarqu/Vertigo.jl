@@ -426,12 +426,54 @@ function test_gap_dual_bound_with_pure_master(; smoothing_alpha=0.0)
     end
 end
 
+# min -x[1, 1] - x[1, 2] with x[1, 1] - x[1, 2] <= 1: the subproblem is unbounded along (1, 1).
+function test_unbounded_subproblem()
+    @testset "[colgen] an unbounded subproblem is reported (issue #187)" begin
+        model = Model(HiGHS.Optimizer)
+        set_silent(model)
+        @variable(model, x[k in 1:1, t in 1:2] >= 0, Int)
+        @constraint(model, demand, x[1, 1] + x[1, 2] >= 1)
+        @constraint(model, link[k in 1:1], x[k, 1] - x[k, 2] <= 1)
+        @objective(model, Min, -x[1, 1] - x[1, 2])
+        decomp, _ = @dantzig_wolfe model begin
+            x[k, _] => subproblem(k)
+            link[k] => subproblem(k)
+            demand => master()
+        end
+        @test_throws "UnboundedProblemError: Unbounded subproblem." run_col_gen(
+            decomp, ColGenConfig(silent=true))
+    end
+end
+
+# The pure master variable y lowers the cost without limit.
+function test_unbounded_master()
+    @testset "[colgen] an unbounded master is reported (issue #187)" begin
+        model = Model(HiGHS.Optimizer)
+        set_silent(model)
+        @variable(model, x[k in 1:1, t in 1:2], Bin)
+        @variable(model, y >= 0)
+        @constraint(model, cover[t in 1:2], x[1, t] + y >= 1)
+        @constraint(model, knapsack[k in 1:1], x[k, 1] + x[k, 2] <= 2)
+        @objective(model, Min, x[1, 1] + x[1, 2] - y)
+        decomp, _ = @dantzig_wolfe model begin
+            x[k, _] => subproblem(k)
+            knapsack[k] => subproblem(k)
+            y => master()
+            cover[_] => master()
+        end
+        @test_throws "UnboundedProblemError: Unbounded master problem." run_col_gen(
+            decomp, ColGenConfig(silent=true))
+    end
+end
+
 # ────────────────────────────────────────────────────────────────────────────────────────
 # Entry point
 # ────────────────────────────────────────────────────────────────────────────────────────
 
 function test_column_generation_e2e()
     test_gap_ip_pruned()
+    test_unbounded_subproblem()
+    test_unbounded_master()
     for smoothing_alpha in (0.0, 0.5)
         test_gap_column_generation_converges(; smoothing_alpha)
         test_gap_column_generation_converges2(; smoothing_alpha)
