@@ -172,6 +172,57 @@ function test_continuous_variable_is_not_a_candidate()
     end
 end
 
+# Issue #177: the hash of a JuMP variable depends on the address of its model,
+# so it changes from one run to the next. Here the test chooses the hash.
+struct _KeyWithChosenHash
+    id::Int
+    hash::UInt
+end
+
+Base.hash(key::_KeyWithChosenHash, ::UInt) = key.hash
+
+# One column z1 = z2 = z3 = 1: at λ = 0.5, the three variables tie at 0.5.
+function _build_tied_context(hashes)
+    sp1 = PricingSubproblemId(1)
+    zs = MOI.VariableIndex.(1:3)
+    builder = DWReformulationBuilder{_KeyWithChosenHash}(minimize=true)
+    add_subproblem!(builder, sp1, 0.0, 0.0, 1.0)
+    for (i, z) in enumerate(zs)
+        add_sp_variable!(builder, sp1, z, 1.0)
+        add_mapping!(builder, _KeyWithChosenHash(i, hashes[i]), sp1, z)
+    end
+    pool = ColumnPool()
+    col_var = MOI.VariableIndex(101)
+    sol = Vertigo.Reformulation._SpSolution(sp1, 3.0, [(z, 1.0) for z in zs])
+    record_column!(pool, col_var, sp1, sol, 3.0)
+    ws = ColGenWorkspace(build(builder), pool,
+        Dict{TaggedCI,Tuple{MOI.VariableIndex,MOI.VariableIndex}}(),
+        Dict{TaggedCI,MOI.VariableIndex}(),
+        Dict{TaggedCI,MOI.VariableIndex}(),
+        ColGenConfig()
+    )
+    return ws, col_var
+end
+
+function test_ties_do_not_depend_on_hashes()
+    # A `Dict` iterates over these keys by increasing hash.
+    for (name, hashes) in [
+        ("increasing hashes", UInt[1, 2, 3]),
+        ("decreasing hashes", UInt[3, 2, 1])
+    ]
+        @testset "[find_fractional_variables] ties, $name" begin
+            ws, col_var = _build_tied_context(hashes)
+            candidates = find_fractional_variables(ws, Dict(col_var => 0.5))
+            @test [c.orig_var.id for c in candidates] == [1, 2, 3]
+        end
+        @testset "[most_fractional_original_variable] ties, $name" begin
+            ws, col_var = _build_tied_context(hashes)
+            orig_var, _ = most_fractional_original_variable(ws, Dict(col_var => 0.5))
+            @test orig_var.id == 1
+        end
+    end
+end
+
 # ────────────────────────────────────────────────────────────────
 # Tests — select_candidates (pure, no context needed)
 # ────────────────────────────────────────────────────────────────
@@ -228,6 +279,7 @@ function test_branching_strategy()
     test_find_fractional_with_known_values()
     test_find_fractional_integral_projection()
     test_continuous_variable_is_not_a_candidate()
+    test_ties_do_not_depend_on_hashes()
     test_select_candidates_most_fractional()
     test_select_candidates_least_fractional()
     test_select_candidates_truncation()

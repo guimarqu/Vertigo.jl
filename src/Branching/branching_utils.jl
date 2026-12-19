@@ -5,6 +5,10 @@
 # Values of the integer original variables in the master LP solution. A
 # continuous variable is never a branching candidate: both children could be
 # split again without end.
+#
+# Branching keeps the first of several tied variables, so the order is fixed
+# here: the order of the projection depends on the hash of the original
+# variables, and that of a JuMP variable on the address of its model.
 function _integer_original_values(
     ws,
     primal_values::Dict{MOI.VariableIndex,Float64}
@@ -13,10 +17,14 @@ function _integer_original_values(
     x_values = project_to_original(
         decomp, bp_pool(ws), v -> get(primal_values, v, 0.0)
     )
-    return filter(x_values) do (orig_var, _)
+    integer_values = filter(x_values) do (orig_var, _)
         sp_id, sp_var = mapped_subproblem_var(decomp, orig_var)
         subproblem_variable_is_integer(decomp, sp_id, sp_var)
     end
+    return sort!(collect(integer_values); by = function ((orig_var, _),)
+        sp_id, sp_var = mapped_subproblem_var(decomp, orig_var)
+        return (sp_id.value, sp_var.value)
+    end)
 end
 
 """
