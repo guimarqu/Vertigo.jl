@@ -27,6 +27,15 @@ function decompose(data)
 end
 nothing #hide
 
+# Each search below solves the decomposition through the model:
+
+function solve!(model, decomposition, config)
+    optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+    set_optimizer(model, optimizer)
+    optimize!(model)
+end
+nothing #hide
+
 # !!! details "The model (`VertigoDoc.gap_model`)"
 #     ```@example
 #     using Markdown; Markdown.MD(Markdown.Code("julia", read(joinpath(@__DIR__, "..", "models", "gap_model.jl"), String))) # hide
@@ -37,13 +46,14 @@ nothing #hide
 # A short search, two nodes, without the heuristic that builds solutions
 # from the columns:
 
-_, decomposition = decompose(data)
+model, decomposition = decompose(data)
 short = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, short))
-(result.status, result.best_dual_bound, result.incumbent)
+solve!(model, decomposition, short)
+solution_summary(model)
 
-# A bound, and in this run no integer solution: the search cannot say how
-# far from optimal it is.
+# The bound is there in any case. `result_count` tells whether the search found
+# an integer solution, which changes from one run to the next: at 0, the search
+# cannot say how far from optimal it is.
 #
 # ## A known solution
 #
@@ -84,9 +94,9 @@ nothing #hide
 # only be the known solution:
 
 config = BranchCutPriceConfig(initial_solution = known, time_limit = 0.0)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-@assert result.incumbent.obj_value ≈ 1389 #hide
-(result.status, result.incumbent.obj_value)
+solve!(model, decomposition, config)
+@assert objective_value(model) ≈ 1389 #hide
+solution_summary(model)
 
 # The same short search as before, now with the known solution:
 
@@ -94,9 +104,9 @@ model, decomposition = decompose(data)
 x = model[:x]
 known = Dict(x[k, t] => 1.0 for (t, k) in machine_of)
 config = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false, initial_solution = known)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-@assert result.incumbent.obj_value <= 1389 + 1e-6 #hide
-(result.status, result.best_dual_bound, result.incumbent.obj_value)
+solve!(model, decomposition, config)
+@assert objective_value(model) <= 1389 + 1e-6 #hide
+solution_summary(model)
 
 # The search now reports a solution and its gap to the bound.
 #
@@ -143,13 +153,12 @@ config = BranchCutPriceConfig(
     node_limit = 2, rmp_heuristic = false,
     primal_heuristic = values -> round_master_solution(values, x),
 )
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-@assert !isnothing(result.incumbent) #hide
-(result.status, result.best_dual_bound, result.incumbent.obj_value)
+solve!(model, decomposition, config)
+@assert has_values(model) #hide
+solution_summary(model)
 
-# Rounding the master solution of the first node already gives a solution.
-# In the run above it is the optimum, 1360, and two nodes are enough to
-# prove it; the number of nodes changes from one run to the next.
+# The search ends with a solution, without the known one. Its value and the
+# number of nodes change from one run to the next.
 #
 # ## The full search
 #
@@ -162,16 +171,17 @@ config = BranchCutPriceConfig(
     initial_solution = known,
     primal_heuristic = values -> round_master_solution(values, x),
 )
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-@assert result.status == Vertigo.OPTIMAL #hide
-@assert result.incumbent.obj_value ≈ 1360 #hide
-(result.status, result.incumbent.obj_value)
+solve!(model, decomposition, config)
+@assert termination_status(model) == MOI.OPTIMAL #hide
+@assert objective_value(model) ≈ 1360 #hide
+solution_summary(model)
 
 # ## What changed
 #
-# The two-node search went from a bound with no solution to a solution with
-# a known gap, with either the greedy solution (1389) or the rounding
-# heuristic; the full search proves the optimum, 1360.
+# On its own, the two-node search finds a solution only by luck. With the
+# greedy solution (1389) it always has one, hence a known gap, and the rounding
+# heuristic looks for one at each node; the full search proves the optimum,
+# 1360.
 #
 # Limits: the heuristic receives the master solution in your variables, not
 # the columns. With [identical](03_identical_machines.md) blocks, a solution
