@@ -24,7 +24,8 @@ size(data.cost)
 #     ```
 #
 # The decomposition is the one of the first tutorial: one subproblem per
-# machine. A function builds it, since each run needs its own.
+# machine. A function builds the model and its decomposition, since each run
+# needs its own.
 
 function decompose(data)
     model = VertigoDoc.gap_model(data)
@@ -33,32 +34,39 @@ function decompose(data)
         assign[_] => master()
         knapsack[k] => subproblem(k)
     end
-    return decomposition
+    return model, decomposition
 end
 nothing #hide
 
-# ## The gap column generation leaves
+# ## What column generation leaves open
 #
 # Column generation alone:
 
-cg = run_col_gen(decompose(data), ColGenConfig(silent = true))
-@assert cg.status == optimal #hide
-@assert isapprox(cg.incumbent_dual_bound, 1360; atol = 1e-4) #hide
-(cg.status, cg.incumbent_dual_bound, cg.ip_incumbent)
+model, decomposition = decompose(data)
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert raw_status(model) == "optimal" #hide
+@assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
+solution_summary(model)
 
-# The bound is 1360, but no master LP solution along the way was integral:
-# there is no integer solution, so nothing proves that 1360 can be reached.
+# The bound is 1360. An integer solution comes only by luck, when a master LP
+# solution along the way happens to be integral, and that changes from one run
+# to the next. Without one that reaches the bound, the status is
+# `OTHER_LIMIT`, and nothing proves that 1360 can be reached.
 #
 # ## Branch-and-price
 #
-# A `BranchCutPriceWorkspace` takes the
-# decomposition and a [`BranchCutPriceConfig`](@ref); `log_level = 1` prints
-# one line per node:
+# [`Vertigo.Optimizer`](@ref) runs branch-and-price when it gets a
+# [`BranchCutPriceConfig`](@ref); `log_level = 1` prints one line per node:
 
+model, decomposition = decompose(data)
 config = BranchCutPriceConfig(log_level = 1)
-result = run_branch_and_price(BranchCutPriceWorkspace(decompose(data), config))
-@assert result.status == Vertigo.OPTIMAL #hide
-@assert result.incumbent.obj_value ≈ 1360 #hide
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert termination_status(model) == MOI.OPTIMAL #hide
+@assert objective_value(model) ≈ 1360 #hide
 nothing #hide
 
 # Each node runs column generation with the columns of the nodes before it,
@@ -68,26 +76,36 @@ nothing #hide
 #
 # The result:
 
-(result.status, result.incumbent.obj_value, result.best_dual_bound)
+solution_summary(model)
 
 # `OPTIMAL`: an integer solution of value 1360 exists, and the bound proves
-# that none is better. The status values are not exported, hence
-# `Vertigo.OPTIMAL`. The other fields are the number of nodes evaluated and
-# the master LP value at the root:
+# that none is better. `node_count` is the number of nodes evaluated.
+#
+# ## Reading the assignment
+#
+# `value` works as with any solver. The number of tasks of each machine:
 
-(result.nodes_explored, result.root_lp_value)
+x = model[:x]
+@assert sum(value.(x)) ≈ 100 #hide
+[round(Int, sum(value.(x[k, :]))) for k in axes(x, 1)]
 
+# The model is solved as it was when decomposed: after a change, decompose it
+# again.
+#
 # ## Stopping early
 #
 # On a hard instance you may want an answer within limits. With a node limit,
 # the search stops with status `NODE_LIMIT`, the best solution found (if
-# any) and a valid bound. The heuristic that builds integer solutions from
+# any) and a valid bound, unless it proves the optimum before. The heuristic that builds integer solutions from
 # the columns is turned off here, to show the search without it:
 
 config = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false)
-early = run_branch_and_price(BranchCutPriceWorkspace(decompose(data), config))
-@assert early.status in (Vertigo.NODE_LIMIT, Vertigo.OPTIMAL) #hide
-(early.status, early.best_dual_bound, early.incumbent)
+model, decomposition = decompose(data)
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert termination_status(model) in (MOI.NODE_LIMIT, MOI.OPTIMAL) #hide
+solution_summary(model)
 
 # `time_limit` works the same way, in seconds. The other settings of the
 # search — which node to explore next, how to branch — are on
@@ -95,11 +113,8 @@ early = run_branch_and_price(BranchCutPriceWorkspace(decompose(data), config))
 #
 # ## What you have, and what is next
 #
-# Column generation gave the bound 1360 with no integer solution;
-# branch-and-price found a solution of 1360 and proved it optimal.
-#
-# The result gives the optimal value, not the assignment itself: no public
-# function maps the incumbent back to `x` yet.
+# Column generation gave the bound 1360, and an integer solution only by luck;
+# branch-and-price searched for one of 1360 and proved it optimal.
 #
 # Next, [identical machines](03_identical_machines.md): when several blocks
 # are copies of each other, there is no need to price them one by one.

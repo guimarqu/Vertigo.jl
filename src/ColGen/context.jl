@@ -789,11 +789,12 @@ A decomposition serves a single workspace: an `ArgumentError` is thrown if
 `decomp` already has one.
 """
 function run_col_gen(decomp, config::ColGenConfig)
+    return run_column_generation(_workspace_with_log(decomp, config))
+end
+
+function _workspace_with_log(decomp, config::ColGenConfig)
     workspace = ColGenWorkspace(decomp, config)
-    if config.silent
-        return run_column_generation(workspace)
-    end
-    return run_column_generation(ColGenLoggerWorkspace(workspace))
+    return config.silent ? workspace : ColGenLoggerWorkspace(workspace)
 end
 
 """

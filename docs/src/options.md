@@ -42,6 +42,10 @@ Each run gets its own decomposition.
     using Markdown; Markdown.MD(Markdown.Code("julia", read(joinpath(@__DIR__, "models", "gap_model.jl"), String))) # hide
     ```
 
+[`Vertigo.Optimizer`](@ref) takes either configuration, and solves through the
+JuMP model: by column generation alone with a `ColGenConfig`, by
+branch-cut-and-price with a `BranchCutPriceConfig`.
+
 ## Column generation settings
 
 | Settings | Algorithm step they control |

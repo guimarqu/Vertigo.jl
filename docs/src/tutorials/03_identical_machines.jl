@@ -49,7 +49,8 @@ nothing #hide
 
 # ## Ten ordinary machines
 #
-# The naive way: ten machines, numbered 1 to 10, the first five of type 1.
+# The naive way: ten machines, numbered 1 to 10, the first five of type 1. A
+# `ColGenConfig` runs column generation alone, for the bound.
 
 K = 1:10
 type_of = Dict(k => (k <= copies ? 1 : 2) for k in K)
@@ -59,9 +60,15 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-ten = run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert isapprox(ten.incumbent_dual_bound, 2202; atol = 1e-4) #hide
-(length(subproblem_ids(decomposition)), ten.incumbent_dual_bound)
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert isapprox(objective_bound(model), 2202; atol = 1e-4) #hide
+solution_summary(model)
+
+# The number of subproblems:
+
+length(subproblem_ids(decomposition))
 
 # Ten subproblems, and every iteration prices all of them, although only two
 # distinct problems exist.
@@ -86,9 +93,15 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-two = run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert isapprox(two.incumbent_dual_bound, 2202; atol = 1e-4) #hide
-(length(subproblem_ids(decomposition)), two.incumbent_dual_bound)
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert isapprox(objective_bound(model), 2202; atol = 1e-4) #hide
+solution_summary(model)
+
+# And the number of subproblems:
+
+length(subproblem_ids(decomposition))
 
 # The same bound, 2202, with two subproblems instead of ten: each iteration
 # solves two pricing problems instead of ten. The bound cannot differ: the
@@ -133,9 +146,11 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-rented = run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert isapprox(rented.incumbent_dual_bound, 4269.25; atol = 1e-3) #hide
-rented.incumbent_dual_bound
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert isapprox(objective_bound(model), 4269.25; atol = 1e-3) #hide
+solution_summary(model)
 
 # The bound rises from 2202 to 4269.25: the master now balances the tasks'
 # costs against renting fewer copies. A setup variable must be binary (or
@@ -157,7 +172,9 @@ rented.incumbent_dual_bound
 #
 # Limits: branching is done on the representative's variables, and when the
 # columns of identical copies mix, the search can end with status
-# `BRANCHING_INCOMPLETE` (see [Branching](@ref)). Writing an initial
+# `BRANCHING_INCOMPLETE` (see [Branching](@ref)). With
+# [`Vertigo.Optimizer`](@ref), `value` throws on the variables of a block of
+# several copies, which have one value per copy. Writing an initial
 # solution for identical copies takes one dictionary per copy (see
 # [Starting from known solutions](07_external_solutions.md)).
 #
