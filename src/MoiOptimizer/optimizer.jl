@@ -3,19 +3,26 @@
 # SPDX-License-Identifier: MIT
 
 """
-    Optimizer(decomp, sub_optimizer, config::BranchCutPriceConfig)
+    Optimizer(decomp, sub_optimizer, config)
 
-Return an optimizer that solves the decomposition `decomp` by
-branch-cut-and-price. Give it to the JuMP model `decomp` comes from with
-`set_optimizer(original_model, optimizer)`: `optimize!`, `value` and the other
-JuMP functions then work on that model.
+Return an optimizer that solves the decomposition `decomp`, by
+branch-cut-and-price or by column generation alone. Give it to the JuMP model
+`decomp` comes from with `set_optimizer(original_model, optimizer)`:
+`optimize!`, `value` and the other JuMP functions then work on that model.
 
 Inputs:
 - `decomp`: a decomposition that no workspace uses yet; set its pricers before
 - `sub_optimizer`: the solver of the master and of the subproblems that have no
   pricer, as `JuMP.set_optimizer` takes it; `nothing` keeps the solvers these
   models already have
-- `config`: the settings of the search
+- `config`: a [`BranchCutPriceConfig`](@ref) for branch-cut-and-price, a
+  [`ColGenConfig`](@ref) for column generation alone
+
+Column generation alone computes a bound, `objective_bound`, and may meet
+integer solutions on the way: `value` reads the best one, if any. The
+termination status is `OPTIMAL` only if that solution reaches the bound. If
+column generation converged without it, the status is `OTHER_LIMIT`: the bound
+is valid, but the model is not solved.
 
 `set_optimizer` throws an `ArgumentError` if the model is not the one `decomp`
 comes from.
@@ -24,9 +31,9 @@ The parameters set on `master_model(decomp)` and `sp_models(decomp)` are kept,
 except the raw parameters, which depend on the solver: pass them with
 `sub_optimizer`.
 
-An optimizer solves once, and solves the model as it was when decomposed. To
-solve again, or after a change of the model, decompose again: `optimize!`
-throws an `ArgumentError` otherwise.
+An optimizer solves the model as it was when decomposed, and a
+branch-cut-and-price runs once. To solve again, or after a change of the model,
+decompose again: `optimize!` throws an `ArgumentError` otherwise.
 
 `value` throws on a variable of an `identical` block of several copies, which
 has one value per copy.
@@ -69,11 +76,11 @@ optimize!(original_model)
 ```
 """
 mutable struct Optimizer{
-    X,D<:DWReformulation{X},W<:BranchCutPriceWorkspace
+    X,D<:DWReformulation{X},W
 } <: MOI.AbstractOptimizer
     decomposition::D
     workspace::W
-    output::Union{Nothing,BPOutput}
+    output::Union{Nothing,BPOutput,ColGenOutput}
     # The incumbent: the nonzero values of the subproblem variables, by
     # original variable, and of the master variables.
     subproblem_values::Dict{X,Float64}
@@ -81,16 +88,43 @@ mutable struct Optimizer{
 end
 
 function Optimizer(
-    decomp::DWReformulation{X}, sub_optimizer, config::BranchCutPriceConfig
+    decomp::DWReformulation{X}, sub_optimizer,
+    config::Union{BranchCutPriceConfig,ColGenConfig}
 ) where {X}
     # A workspace in use would lose its models.
     _check_has_no_workspace(decomp)
     _set_sub_optimizer!(decomp, sub_optimizer)
-    workspace = BranchCutPriceWorkspace(decomp, config)
+    workspace = _workspace(decomp, config)
     return Optimizer(
         decomp, workspace, nothing,
         Dict{X,Float64}(), Dict{MOI.VariableIndex,Float64}()
     )
+end
+
+# ── What differs between the two algorithms ──────────────────────────────
+
+_workspace(decomp, config::BranchCutPriceConfig) = BranchCutPriceWorkspace(decomp, config)
+_workspace(decomp, config::ColGenConfig) = ColGen._workspace_with_log(decomp, config)
+
+_run!(workspace::BranchCutPriceWorkspace) = run_branch_and_price(workspace)
+_run!(colgen_workspace) = run_column_generation(colgen_workspace)
+
+_column_pool(workspace::BranchCutPriceWorkspace) = bp_pool(workspace.ws)
+_column_pool(colgen_workspace) = bp_pool(colgen_workspace)
+
+_incumbent(output::BPOutput) = output.incumbent
+_incumbent(output::ColGenOutput) = output.ip_incumbent
+
+_node_count(output::BPOutput) = Int64(output.nodes_explored)
+_node_count(::ColGenOutput) = Int64(0)
+
+_dual_bound(output::BPOutput, _decomp) = output.best_dual_bound
+
+function _dual_bound(output::ColGenOutput, decomp)
+    if isnothing(output.incumbent_dual_bound)
+        return is_minimization(decomp) ? -Inf : Inf
+    end
+    return output.incumbent_dual_bound
 end
 
 # ── Solvers of the master and the subproblems ────────────────────────────
@@ -183,21 +217,22 @@ function MOI.optimize!(optimizer::Optimizer, original::MOI.ModelLike)
 end
 
 function MOI.optimize!(optimizer::Optimizer)
-    output = run_branch_and_price(optimizer.workspace)
-    if !isnothing(output.incumbent)
-        _record_incumbent!(optimizer, output.incumbent)
+    output = _run!(optimizer.workspace)
+    if !isnothing(_incumbent(output))
+        _record_incumbent!(optimizer, _incumbent(output))
     end
     optimizer.output = output
     return nothing
 end
 
 function _record_incumbent!(optimizer, incumbent)
-    merge!(
-        optimizer.master_values,
-        Dict(incumbent.non_zero_integral), Dict(incumbent.non_zero_continuous)
+    # Column generation can run again, and its incumbent change.
+    optimizer.master_values = merge(
+        Dict{MOI.VariableIndex,Float64}(incumbent.non_zero_integral),
+        Dict(incumbent.non_zero_continuous)
     )
     optimizer.subproblem_values = project_to_original(
-        optimizer.decomposition, bp_pool(optimizer.workspace.ws),
+        optimizer.decomposition, _column_pool(optimizer.workspace),
         var -> get(optimizer.master_values, var, 0.0)
     )
     return nothing
@@ -211,10 +246,11 @@ function MOI.get(optimizer::Optimizer, ::MOI.TerminationStatus)
     if isnothing(optimizer.output)
         return MOI.OPTIMIZE_NOT_CALLED
     end
-    return _termination_status(optimizer.output.status)
+    return _termination_status(optimizer.output, optimizer.decomposition)
 end
 
-function _termination_status(status::BPStatus)
+function _termination_status(output::BPOutput, _decomp)
+    status = output.status
     if status == BranchCutPrice.OPTIMAL
         return MOI.OPTIMAL
     elseif status == BranchCutPrice.INFEASIBLE
@@ -228,13 +264,32 @@ function _termination_status(status::BPStatus)
     return MOI.OTHER_LIMIT
 end
 
+function _termination_status(output::ColGenOutput, decomp)
+    incumbent = output.ip_incumbent
+    # Column generation stops within this distance of the bound.
+    if !isnothing(incumbent) &&
+            abs(incumbent.obj_value - _dual_bound(output, decomp)) < ColGen.LP_GAP_TOL
+        return MOI.OPTIMAL
+    end
+    status = output.status
+    if status == ColGen.master_infeasible || status == ColGen.subproblem_infeasible
+        return MOI.INFEASIBLE
+    elseif status == ColGen.iteration_limit
+        return MOI.ITERATION_LIMIT
+    elseif status == ColGen.time_limit
+        return MOI.TIME_LIMIT
+    end
+    # The master LP is solved, the model is not.
+    return MOI.OTHER_LIMIT
+end
+
 function MOI.get(optimizer::Optimizer, ::MOI.RawStatusString)
     return isnothing(optimizer.output) ? "" : string(optimizer.output.status)
 end
 
 function MOI.get(optimizer::Optimizer, ::MOI.ResultCount)
     output = optimizer.output
-    return isnothing(output) || isnothing(output.incumbent) ? 0 : 1
+    return isnothing(output) || isnothing(_incumbent(output)) ? 0 : 1
 end
 
 function MOI.get(optimizer::Optimizer, attr::MOI.PrimalStatus)
@@ -246,14 +301,21 @@ MOI.get(::Optimizer, ::MOI.DualStatus) = MOI.NO_SOLUTION
 
 function MOI.get(optimizer::Optimizer, attr::MOI.ObjectiveValue)
     MOI.check_result_index_bounds(optimizer, attr)
-    return optimizer.output.incumbent.obj_value
+    return _incumbent(optimizer.output).obj_value
 end
 
 function MOI.get(optimizer::Optimizer, attr::MOI.ObjectiveBound)
     if isnothing(optimizer.output)
         throw(MOI.GetAttributeNotAllowed(attr, "`optimize!` was not called."))
     end
-    return optimizer.output.best_dual_bound
+    return _dual_bound(optimizer.output, optimizer.decomposition)
+end
+
+function MOI.get(optimizer::Optimizer, attr::MOI.NodeCount)
+    if isnothing(optimizer.output)
+        throw(MOI.GetAttributeNotAllowed(attr, "`optimize!` was not called."))
+    end
+    return _node_count(optimizer.output)
 end
 
 function MOI.get(
