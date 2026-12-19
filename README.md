@@ -36,7 +36,7 @@ Vertigo is not registered yet. Install it from its repository, along with JuMP a
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/nablarise/Vertigo.jl")
+Pkg.add(url = "https://github.com/guimarqu/Vertigo.jl")
 Pkg.add(["JuMP", "HiGHS"])
 ```
 
