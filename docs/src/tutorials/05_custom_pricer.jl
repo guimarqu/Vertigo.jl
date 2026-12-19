@@ -160,7 +160,9 @@ solution_summary(model)
 
 # ## What changed
 #
-# The three runs reach the same bound, 1360; only the time differs. The
+# The three runs reach the same bound, 1360. Whether column generation also
+# meets an integer solution of that value, and so ends with `OPTIMAL` rather
+# than `OTHER_LIMIT`, is luck. What the pricer changes is the time. The
 # times below are those of this build, indicative only (they include
 # compilation for the first call of each function):
 
