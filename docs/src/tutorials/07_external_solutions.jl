@@ -51,8 +51,9 @@ short = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false)
 solve!(model, decomposition, short)
 solution_summary(model)
 
-# A bound, and `result_count` tells whether the search found an integer
-# solution. In this run it did not: the search cannot say how far from optimal it is.
+# The bound is there in any case. `result_count` tells whether the search found
+# an integer solution, which changes from one run to the next: at 0, the search
+# cannot say how far from optimal it is.
 #
 # ## A known solution
 #
@@ -156,9 +157,8 @@ solve!(model, decomposition, config)
 @assert has_values(model) #hide
 solution_summary(model)
 
-# Rounding the master solution of the first node already gives a solution.
-# In the run above it is the optimum, 1360, and two nodes are enough to
-# prove it; the number of nodes changes from one run to the next.
+# The search ends with a solution, without the known one. Its value and the
+# number of nodes change from one run to the next.
 #
 # ## The full search
 #
@@ -178,9 +178,10 @@ solution_summary(model)
 
 # ## What changed
 #
-# The two-node search went from a bound with no solution to a solution with
-# a known gap, with either the greedy solution (1389) or the rounding
-# heuristic; the full search proves the optimum, 1360.
+# On its own, the two-node search finds a solution only by luck. With the
+# greedy solution (1389) it always has one, hence a known gap, and the rounding
+# heuristic looks for one at each node; the full search proves the optimum,
+# 1360.
 #
 # Limits: the heuristic receives the master solution in your variables, not
 # the columns. With [identical](03_identical_machines.md) blocks, a solution
