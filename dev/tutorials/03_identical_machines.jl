@@ -34,7 +34,8 @@ nothing #hide
 # them:
 
 function fleet_model(K, type_of)
-    model = Model()
+    model = Model(HiGHS.Optimizer)
+    set_silent(model)
     @variable(model, x[k in K, t in tasks], Bin)
     @constraint(model, assign[t in tasks], sum(x[k, t] for k in K) == 1)
     @constraint(model, knapsack[k in K],
@@ -124,7 +125,8 @@ length(subproblem_ids(decomposition))
 opening = 300.0
 
 function rented_fleet_model(K, type_of)
-    model = Model()
+    model = Model(HiGHS.Optimizer)
+    set_silent(model)
     @variable(model, x[k in K, t in tasks], Bin)
     @variable(model, y[k in K], Bin)
     @constraint(model, assign[t in tasks], sum(x[k, t] for k in K) == 1)

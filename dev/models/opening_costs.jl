@@ -3,7 +3,8 @@
 function opening_costs_model(data)
     machines = eachindex(data.capacity)
     tasks = eachindex(data.weight)
-    model = Model()
+    model = Model(HiGHS.Optimizer)
+    set_silent(model)
     @variable(model, x[k in machines, t in tasks], Bin)
     @variable(model, y[k in machines], Bin)    # machine k is open
     @constraint(model, assign[t in tasks], sum(x[k, t] for k in machines) == 1)
