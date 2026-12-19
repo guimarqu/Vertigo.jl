@@ -82,18 +82,22 @@ nothing #hide
 
 subproblem_of
 
-# The models of the master and of the subproblems use the optimizer of your
-# JuMP model, here HiGHS, and keep its settings: `set_silent` made them all
-# silent.
-#
 # ## Running column generation
 #
-# `run_col_gen` solves the master LP over all
-# the columns, generating them as it goes. It prints one line per iteration:
+# [`Vertigo.Optimizer`](@ref) solves a decomposition. Vertigo does not solve LPs
+# and MIPs itself: the second argument is the default solver it calls for the
+# master LP and the pricing problems, here HiGHS. A subproblem can have
+# [its own pricer](05_custom_pricer.md) instead. The configuration picks the
+# algorithm: with a [`ColGenConfig`](@ref), column generation alone.
+# `set_optimizer` gives it to the model, in place of HiGHS, and `optimize!`
+# solves the master LP over all the columns, generating them as it goes. It
+# prints one line per iteration:
 
-result = run_col_gen(decomposition, ColGenConfig())
-@assert result.status == optimal #hide
-@assert result.incumbent_dual_bound ≈ 63 #hide
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig())
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert termination_status(model) == MOI.OPTIMAL #hide
+@assert objective_bound(model) ≈ 63 #hide
 nothing #hide
 
 # Read the log from the right: `mlp` is the value of the master LP over the
@@ -102,43 +106,24 @@ nothing #hide
 # cost, stand in for the missing columns. The run stops when the two values
 # meet. The [Column generation](../algorithms/column_generation.md) page explains each phase and column.
 #
-# The result holds the status and the two values:
+# The results are read from the model, with the functions of JuMP:
 
-(result.status, result.master_lp_obj, result.incumbent_dual_bound)
+solution_summary(model)
 
-# The status `optimal` means the master LP is solved over *all* columns,
-# not only those generated: its value, 63, is a bound on the integer
-# optimum. Here it equals the optimum, and an integer solution of that value
-# was met along the way:
+# `objective_bound` is the value of the master LP over *all* columns, not only
+# those generated, hence a bound on the integer optimum. Here it equals the
+# optimum, and an integer solution of that value was met along the way: the
+# status is `OPTIMAL` because the solution reaches the bound. The tasks of each
+# machine in that solution:
 
-result.ip_incumbent.obj_value
-
-# ## The same run, step by step
-#
-# `run_col_gen` builds a workspace from the decomposition and the
-# configuration, and runs it, wrapped in a logger unless `silent = true`. The
-# three steps can be written out, which is how you keep the workspace to
-# inspect it afterwards. A decomposition serves one workspace, so it is built
-# again here:
-
-model = VertigoDoc.gap_model(data)
-decomposition, _ = @dantzig_wolfe model begin
-    x[k, _] => subproblem(k)
-    assign[_] => master()
-    knapsack[k] => subproblem(k)
-end
-workspace = ColGenWorkspace(decomposition, ColGenConfig(silent = true))
-result = run_column_generation(workspace)
-@assert result.incumbent_dual_bound ≈ 63 #hide
-(result.status, result.incumbent_dual_bound)
+x = model[:x]
+@assert all(sum(value(x[k, t]) for k in axes(x, 1)) ≈ 1 for t in axes(x, 2)) #hide
+[[t for t in axes(x, 2) if value(x[k, t]) > 0.5] for k in axes(x, 1)]
 
 # ## What you have, and what is next
 #
 # Column generation gave a bound of 63, and here the integer optimum too.
 # That is luck: the master LP solution is usually fractional, and closing the
 # gap takes a search tree, the subject of the
-# [next tutorial](02_branch_and_price.md).
-#
-# One limit to know now. The result gives the value of the integer solution,
-# not which machine each task goes to. The next tutorial reads it from the
-# model, after a branch-and-price.
+# [next tutorial](02_branch_and_price.md). The status is then `OTHER_LIMIT`: the
+# bound is valid, but the model is not solved.
