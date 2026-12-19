@@ -118,7 +118,7 @@ optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silen
 set_optimizer(model, optimizer)
 own = @timed optimize!(model)
 @assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
-objective_bound(model)
+solution_summary(model)
 
 # The same bound as with the solver, 1360. For comparison, the solver
 # prices the same decomposition:
@@ -133,7 +133,7 @@ optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silen
 set_optimizer(model, optimizer)
 solver = @timed optimize!(model)
 @assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
-objective_bound(model)
+solution_summary(model)
 
 # ## The bundled knapsack pricer
 #
@@ -156,7 +156,7 @@ optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silen
 set_optimizer(model, optimizer)
 bundled = @timed optimize!(model)
 @assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
-objective_bound(model)
+solution_summary(model)
 
 # ## What changed
 #
