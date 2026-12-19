@@ -51,7 +51,7 @@ optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, BranchCutPriceConf
 set_optimizer(model, optimizer)
 optimize!(model)
 @assert termination_status(model) == MOI.INFEASIBLE #hide
-termination_status(model)
+solution_summary(model)
 
 # Three machines cannot hold the tasks: column generation proves the master
 # infeasible at the first node, and there is nothing to optimise.
@@ -89,7 +89,7 @@ set_optimizer(model, optimizer)
 optimize!(model)
 @assert termination_status(model) == MOI.OPTIMAL #hide
 @assert objective_value(model) ≈ 4689 #hide
-(termination_status(model), objective_value(model))
+solution_summary(model)
 
 # The search proves an optimum of 4689, outsourcing included. Why it works:
 # in the master LP, ``u_t`` is one more variable of the assignment row of
