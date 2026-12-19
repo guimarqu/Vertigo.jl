@@ -82,18 +82,20 @@ nothing #hide
 
 subproblem_of
 
-# The models of the master and of the subproblems use the optimizer of your
-# JuMP model, here HiGHS, and keep its settings: `set_silent` made them all
-# silent.
-#
 # ## Running column generation
 #
-# `run_col_gen` solves the master LP over all
-# the columns, generating them as it goes. It prints one line per iteration:
+# [`Vertigo.Optimizer`](@ref) solves a decomposition. It takes the solver of the
+# master and of the subproblems, here HiGHS, and a configuration that picks the
+# algorithm: with a [`ColGenConfig`](@ref), column generation alone.
+# `set_optimizer` gives it to the model, in place of HiGHS, and `optimize!`
+# solves the master LP over all the columns, generating them as it goes. It
+# prints one line per iteration:
 
-result = run_col_gen(decomposition, ColGenConfig())
-@assert result.status == optimal #hide
-@assert result.incumbent_dual_bound ≈ 63 #hide
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig())
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert termination_status(model) == MOI.OPTIMAL #hide
+@assert objective_bound(model) ≈ 63 #hide
 nothing #hide
 
 # Read the log from the right: `mlp` is the value of the master LP over the
@@ -102,24 +104,30 @@ nothing #hide
 # cost, stand in for the missing columns. The run stops when the two values
 # meet. The [Column generation](../algorithms/column_generation.md) page explains each phase and column.
 #
-# The result holds the status and the two values:
+# The bound is read from the model:
 
-(result.status, result.master_lp_obj, result.incumbent_dual_bound)
+objective_bound(model)
 
-# The status `optimal` means the master LP is solved over *all* columns,
-# not only those generated: its value, 63, is a bound on the integer
-# optimum. Here it equals the optimum, and an integer solution of that value
-# was met along the way:
+# It is the value of the master LP over *all* columns, not only those
+# generated, hence a bound on the integer optimum. Here it equals the optimum,
+# and an integer solution of that value was met along the way:
 
-result.ip_incumbent.obj_value
+(termination_status(model), objective_value(model))
+
+# The status is `OPTIMAL` because the solution reaches the bound. The tasks of
+# each machine in that solution:
+
+x = model[:x]
+@assert all(sum(value(x[k, t]) for k in axes(x, 1)) ≈ 1 for t in axes(x, 2)) #hide
+[[t for t in axes(x, 2) if value(x[k, t]) > 0.5] for k in axes(x, 1)]
 
 # ## The same run, step by step
 #
-# `run_col_gen` builds a workspace from the decomposition and the
-# configuration, and runs it, wrapped in a logger unless `silent = true`. The
-# three steps can be written out, which is how you keep the workspace to
-# inspect it afterwards. A decomposition serves one workspace, so it is built
-# again here:
+# The optimizer builds a workspace from the decomposition and the
+# configuration, and runs it. You can do it yourself, without the optimizer:
+# this is how you keep the workspace to inspect it afterwards, and the result
+# then holds the value of the master LP. The solver is the one of the JuMP
+# model. A decomposition serves one workspace, so it is built again here:
 
 model = VertigoDoc.gap_model(data)
 decomposition, _ = @dantzig_wolfe model begin
@@ -130,15 +138,12 @@ end
 workspace = ColGenWorkspace(decomposition, ColGenConfig(silent = true))
 result = run_column_generation(workspace)
 @assert result.incumbent_dual_bound ≈ 63 #hide
-(result.status, result.incumbent_dual_bound)
+(result.status, result.master_lp_obj, result.incumbent_dual_bound)
 
 # ## What you have, and what is next
 #
 # Column generation gave a bound of 63, and here the integer optimum too.
 # That is luck: the master LP solution is usually fractional, and closing the
 # gap takes a search tree, the subject of the
-# [next tutorial](02_branch_and_price.md).
-#
-# One limit to know now. The result gives the value of the integer solution,
-# not which machine each task goes to. The next tutorial reads it from the
-# model, after a branch-and-price.
+# [next tutorial](02_branch_and_price.md). The status is then `OTHER_LIMIT`: the
+# bound is valid, but the model is not solved.
