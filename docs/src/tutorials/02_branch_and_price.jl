@@ -48,7 +48,7 @@ set_optimizer(model, optimizer)
 optimize!(model)
 @assert raw_status(model) == "optimal" #hide
 @assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
-(termination_status(model), objective_bound(model), has_values(model))
+solution_summary(model)
 
 # The bound is 1360, but no master LP solution along the way was integral:
 # there is no integer solution, so nothing proves that 1360 can be reached.
@@ -74,13 +74,11 @@ nothing #hide
 #
 # The result:
 
-(termination_status(model), objective_value(model), objective_bound(model))
+solution_summary(model)
 
 # `OPTIMAL`: an integer solution of value 1360 exists, and the bound proves
-# that none is better. The number of nodes evaluated:
-
-node_count(model)
-
+# that none is better. `node_count` is the number of nodes evaluated.
+#
 # ## Reading the assignment
 #
 # `value` works as with any solver. The number of tasks of each machine:
@@ -105,7 +103,7 @@ optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
 set_optimizer(model, optimizer)
 optimize!(model)
 @assert termination_status(model) in (MOI.NODE_LIMIT, MOI.OPTIMAL) #hide
-(termination_status(model), objective_bound(model), has_values(model))
+solution_summary(model)
 
 # `time_limit` works the same way, in seconds. The other settings of the
 # search — which node to explore next, how to branch — are on
