@@ -148,7 +148,7 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
     known solution, or one returned by your heuristic, makes the search throw
     a `MethodError`: the check of the solution reads the subproblem model,
     which the pricer replaced
-    ([issue #182](https://github.com/nablarise/Vertigo.jl/issues/182)).
+    ([issue #182](https://github.com/guimarqu/Vertigo.jl/issues/182)).
     Use one or the other.
 
 - The incumbent gives its value, not the values of your variables.

@@ -25,7 +25,7 @@ DocMeta.setdocmeta!(Vertigo, :DocTestSetup, :(using Vertigo); recursive = true)
 makedocs(;
     modules = [Vertigo],
     sitename = "Vertigo.jl",
-    format = Documenter.HTML(; prettyurls = true, repolink = "https://github.com/nablarise/Vertigo.jl"),
+    format = Documenter.HTML(; prettyurls = true, repolink = "https://github.com/guimarqu/Vertigo.jl"),
     remotes = nothing,
     checkdocs = :none,
     pages = [
