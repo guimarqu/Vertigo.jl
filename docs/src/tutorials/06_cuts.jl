@@ -65,17 +65,20 @@ nothing #hide
 
 # ## The gap without cuts
 #
-# The root bound, and then a search of at most 50 nodes:
+# The root bound, then a search of at most 50 nodes. The root bound:
 
 root_only = BranchCutPriceConfig(node_limit = 1, rmp_heuristic = false)
 model, decomposition = decompose()
 solve!(model, decomposition, root_only)
 plain_root = objective_bound(model)
 @assert isapprox(plain_root, 396.2954; atol = 1e-3) #hide
+plain_root
+
+# The search:
 
 model, decomposition = decompose()
 solve!(model, decomposition, BranchCutPriceConfig(node_limit = 50))
-(plain_root, termination_status(model), objective_bound(model))
+solution_summary(model)
 
 # The root bound is about 396.3, and 50 nodes do not move it: the search
 # stops at the node limit. The optimum is 440.55. The master can open
@@ -158,19 +161,22 @@ cut_settings(model) = (
 )
 nothing #hide
 
-# The root bound with the cuts, then the whole search:
+# The root bound with the cuts:
 
 model, decomposition = decompose()
 solve!(model, decomposition,
     BranchCutPriceConfig(; node_limit = 1, rmp_heuristic = false, cut_settings(model)...))
 cut_root = objective_bound(model)
 @assert isapprox(cut_root, 440.395; atol = 1e-3) #hide
+cut_root
+
+# The whole search:
 
 model, decomposition = decompose()
 solve!(model, decomposition, BranchCutPriceConfig(; cut_settings(model)...))
 @assert termination_status(model) == MOI.OPTIMAL #hide
 @assert isapprox(objective_value(model), 440.55; atol = 1e-3) #hide
-(cut_root, termination_status(model), objective_value(model))
+solution_summary(model)
 
 # The machines opened by the optimal solution:
 
