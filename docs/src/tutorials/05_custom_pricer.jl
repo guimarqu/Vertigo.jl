@@ -1,7 +1,7 @@
 # # Pricing with your own algorithm
 #
-# By default each pricing problem is solved by the solver of your JuMP
-# model, as a general integer program. When a subproblem has a structure a
+# By default each pricing problem is solved by the solver given to
+# [`Vertigo.Optimizer`](@ref), as a general integer program. When a subproblem has a structure a
 # dedicated algorithm exploits, you can price it with that algorithm
 # instead and keep everything else. This tutorial assumes the
 # [first one](01_column_generation.md).
@@ -98,7 +98,8 @@ values, value = solve_machine(1, fill(-1.0, length(tasks)))
 #
 # `set_pricer!` takes the
 # function, the decomposition, and the variables of one subproblem, in the
-# order of the costs. Here, machine `k`'s tasks in order:
+# order of the costs. Call it before creating the optimizer. Here, machine
+# `k`'s tasks in order:
 
 model = VertigoDoc.gap_model(data)
 decomposition, _ = @dantzig_wolfe model begin
@@ -113,9 +114,11 @@ for k in machines
         return OracleAnswer([values], value)
     end
 end
-own = @timed run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert isapprox(own.value.incumbent_dual_bound, 1360; atol = 1e-4) #hide
-own.value.incumbent_dual_bound
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
+set_optimizer(model, optimizer)
+own = @timed optimize!(model)
+@assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
+objective_bound(model)
 
 # The same bound as with the solver, 1360. For comparison, the solver
 # prices the same decomposition:
@@ -126,9 +129,11 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-solver = @timed run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert isapprox(solver.value.incumbent_dual_bound, 1360; atol = 1e-4) #hide
-solver.value.incumbent_dual_bound
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
+set_optimizer(model, optimizer)
+solver = @timed optimize!(model)
+@assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
+objective_bound(model)
 
 # ## The bundled knapsack pricer
 #
@@ -147,9 +152,11 @@ end
 for id in subproblem_ids(decomposition)
     set_pricer!(decomposition, id, KnapsackPricer(decomposition, id))
 end
-bundled = @timed run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert isapprox(bundled.value.incumbent_dual_bound, 1360; atol = 1e-4) #hide
-bundled.value.incumbent_dual_bound
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
+set_optimizer(model, optimizer)
+bundled = @timed optimize!(model)
+@assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
+objective_bound(model)
 
 # ## What changed
 #
