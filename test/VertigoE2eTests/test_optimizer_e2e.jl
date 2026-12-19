@@ -80,6 +80,7 @@ function test_optimizer_statuses()
         @test MOI.get(optimizer, MOI.PrimalStatus()) == MOI.NO_SOLUTION
         @test_throws MOI.ResultIndexBoundsError MOI.get(optimizer, MOI.ObjectiveValue())
         @test_throws MOI.GetAttributeNotAllowed MOI.get(optimizer, MOI.ObjectiveBound())
+        @test_throws MOI.GetAttributeNotAllowed MOI.get(optimizer, MOI.NodeCount())
     end
     # With a capacity of 1, there is room for two of the three tasks.
     for (name, capacity, config, status) in [
@@ -95,6 +96,81 @@ function test_optimizer_statuses()
             @test result_count(model) == 0
             @test primal_status(model) == MOI.NO_SOLUTION
         end
+    end
+end
+
+function test_optimizer_node_count()
+    for node_limit in 0:1
+        @testset "[optimizer] node count, limit of $node_limit" begin
+            model = _small_assignment_model()
+            decomp = _decompose_small_assignment(model)
+            config = BranchCutPriceConfig(; node_limit)
+            set_optimizer(model, Vertigo.Optimizer(decomp, HiGHS.Optimizer, config))
+            optimize!(model)
+            @test node_count(model) == node_limit
+        end
+    end
+end
+
+function _solve_by_column_generation(model; settings...)
+    decomp = _decompose_small_assignment(model)
+    config = ColGenConfig(; silent = true, settings...)
+    set_optimizer(model, Vertigo.Optimizer(decomp, HiGHS.Optimizer, config))
+    optimize!(model)
+    return model
+end
+
+# The master LP is worth 22.5 and the integer optimum 23, from an LP and an IP
+# over all the feasible columns, listed exhaustively.
+function _fractional_master_model()
+    cost = [7.0 4 8 2 6; 4 9 6 3 4]
+    weight = [2.0 1 2 5 2; 1 3 5 4 4]
+    capacity = [6.0, 9.0]
+    model = Model()
+    @variable(model, x[k in 1:2, t in 1:5], Bin)
+    @constraint(model, assign[t in 1:5], sum(x[k, t] for k in 1:2) == 1)
+    @constraint(model, knapsack[k in 1:2],
+        sum(weight[k, t] * x[k, t] for t in 1:5) <= capacity[k])
+    @objective(model, Min, sum(cost[k, t] * x[k, t] for k in 1:2, t in 1:5))
+    return model
+end
+
+function test_optimizer_column_generation()
+    for (name, sense, objective, assignment) in [
+        ("minimization", MOI.MIN_SENSE, 4.0, [0.0 1 0; 1 0 1]),
+        ("maximization", MOI.MAX_SENSE, 12.0, [1.0 0 1; 0 1 0]),
+    ]
+        @testset "[optimizer] column generation, integral master, $name" begin
+            model = _solve_by_column_generation(_small_assignment_model(; sense))
+            @test termination_status(model) == MOI.OPTIMAL
+            @test objective_bound(model) ≈ objective atol = 1e-4
+            @test objective_value(model) ≈ objective atol = 1e-6
+            @test value.(model[:x]) ≈ assignment atol = 1e-6
+            @test node_count(model) == 0
+        end
+    end
+    @testset "[optimizer] column generation, fractional master" begin
+        model = _solve_by_column_generation(_fractional_master_model())
+        @test termination_status(model) == MOI.OTHER_LIMIT
+        @test raw_status(model) == "optimal"
+        @test objective_bound(model) ≈ 22.5 atol = 1e-4
+    end
+    for (name, capacity, settings, status) in [
+        ("infeasible", 1, (;), MOI.INFEASIBLE),
+        ("iteration limit", 2, (; max_cg_iterations = 1), MOI.ITERATION_LIMIT),
+        ("time limit", 2, (; time_limit = 0.0), MOI.TIME_LIMIT),
+    ]
+        @testset "[optimizer] column generation, $name" begin
+            model = _solve_by_column_generation(_small_assignment_model(; capacity); settings...)
+            @test termination_status(model) == status
+            @test objective_bound(model) isa Float64
+        end
+    end
+    @testset "[optimizer] column generation can run again" begin
+        model = _solve_by_column_generation(_small_assignment_model())
+        optimize!(model)
+        @test termination_status(model) == MOI.OPTIMAL
+        @test value.(model[:x]) ≈ [0.0 1 0; 1 0 1] atol = 1e-6
     end
 end
 
@@ -297,6 +373,8 @@ function test_optimizer_e2e()
     test_optimizer_reads_solution_through_jump()
     test_optimizer_pure_master_variables()
     test_optimizer_statuses()
+    test_optimizer_node_count()
+    test_optimizer_column_generation()
     test_optimizer_refuses_changed_model()
     test_optimizer_solves_once()
     test_optimizer_sub_optimizer()

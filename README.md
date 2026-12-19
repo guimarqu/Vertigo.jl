@@ -79,7 +79,7 @@ objective_value(model)     # 63.0
 value.(x)                  # the machine of each task
 ```
 
-If you only need the bound, create the model with `Model(HiGHS.Optimizer)` and replace step 3 with `run_col_gen(decomposition, ColGenConfig())`.
+If you only need the bound, pass `ColGenConfig()` instead of `BranchCutPriceConfig()`: column generation runs alone, and `objective_bound(model)` returns the bound.
 
 ## Going further
 
