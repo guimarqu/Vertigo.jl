@@ -84,8 +84,10 @@ subproblem_of
 
 # ## Running column generation
 #
-# [`Vertigo.Optimizer`](@ref) solves a decomposition. It takes the solver of the
-# master and of the subproblems, here HiGHS, and a configuration that picks the
+# [`Vertigo.Optimizer`](@ref) solves a decomposition. Vertigo does not solve LPs
+# and MIPs itself: the second argument is the default solver it calls for the
+# master LP and the pricing problems, here HiGHS. A subproblem can have
+# [its own pricer](05_custom_pricer.md) instead. The configuration picks the
 # algorithm: with a [`ColGenConfig`](@ref), column generation alone.
 # `set_optimizer` gives it to the model, in place of HiGHS, and `optimize!`
 # solves the master LP over all the columns, generating them as it goes. It
