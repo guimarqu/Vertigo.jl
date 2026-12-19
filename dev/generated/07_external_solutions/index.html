@@ -12,6 +12,10 @@ function decompose(data)
         knapsack[k] =&gt; subproblem(k)
     end
     return model, decomposition
+end</code></pre><p>Each search below solves the decomposition through the model:</p><pre><code class="language-julia hljs">function solve!(model, decomposition, config)
+    optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+    set_optimizer(model, optimizer)
+    optimize!(model)
 end</code></pre><details class="admonition is-details" id="The-model-(VertigoDoc.gap_model)-8f674eaf8ee21b4e"><summary class="admonition-header">The model (`VertigoDoc.gap_model`)<a class="admonition-anchor" href="#The-model-(VertigoDoc.gap_model)-8f674eaf8ee21b4e" title="Permalink"></a></summary><div class="admonition-body"><div class="markdown"><pre><code class="language-julia"># Every task goes to exactly one machine, and the load of a machine stays
 # within its capacity.
 function gap_model&#40;data&#41;
@@ -28,10 +32,19 @@ function gap_model&#40;data&#41;
     return model
 end
 </code></pre>
-</div></div></details><h2 id="The-gap:-a-search-with-nothing-to-compare"><a class="docs-heading-anchor" href="#The-gap:-a-search-with-nothing-to-compare">The gap: a search with nothing to compare</a><a id="The-gap:-a-search-with-nothing-to-compare-1"></a><a class="docs-heading-anchor-permalink" href="#The-gap:-a-search-with-nothing-to-compare" title="Permalink"></a></h2><p>A short search, two nodes, without the heuristic that builds solutions from the columns:</p><pre><code class="language-julia hljs">_, decomposition = decompose(data)
+</div></div></details><h2 id="The-gap:-a-search-with-nothing-to-compare"><a class="docs-heading-anchor" href="#The-gap:-a-search-with-nothing-to-compare">The gap: a search with nothing to compare</a><a id="The-gap:-a-search-with-nothing-to-compare-1"></a><a class="docs-heading-anchor-permalink" href="#The-gap:-a-search-with-nothing-to-compare" title="Permalink"></a></h2><p>A short search, two nodes, without the heuristic that builds solutions from the columns:</p><pre><code class="language-julia hljs">model, decomposition = decompose(data)
 short = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, short))
-(result.status, result.best_dual_bound, result.incumbent)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Vertigo.BranchCutPrice.NODE_LIMIT, 1360.0000000000005, nothing)</code></pre><p>A bound, and in this run no integer solution: the search cannot say how far from optimal it is.</p><h2 id="A-known-solution"><a class="docs-heading-anchor" href="#A-known-solution">A known solution</a><a id="A-known-solution-1"></a><a class="docs-heading-anchor-permalink" href="#A-known-solution" title="Permalink"></a></h2><p>A greedy rule: take the tasks by increasing cheapest cost, and put each on the cheapest machine that still has room. It returns the machine of each task:</p><pre><code class="language-julia hljs">function greedy(data)
+solve!(model, decomposition, short)
+solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
+├ solver_name          : Vertigo
+├ Termination
+│ ├ termination_status : NODE_LIMIT
+│ ├ result_count       : 0
+│ ├ raw_status         : NODE_LIMIT
+│ └ objective_bound    : 1.36000e+03
+└ Solution (result = 1)
+  ├ primal_status        : NO_SOLUTION
+  └ dual_status          : NO_SOLUTION</code></pre><p>The bound is there in any case. <code>result_count</code> tells whether the search found an integer solution, which changes from one run to the next: at 0, the search cannot say how far from optimal it is.</p><h2 id="A-known-solution"><a class="docs-heading-anchor" href="#A-known-solution">A known solution</a><a id="A-known-solution-1"></a><a class="docs-heading-anchor-permalink" href="#A-known-solution" title="Permalink"></a></h2><p>A greedy rule: take the tasks by increasing cheapest cost, and put each on the cheapest machine that still has room. It returns the machine of each task:</p><pre><code class="language-julia hljs">function greedy(data)
     load = zeros(Int, length(machines))
     machine_of = Dict{Int,Int}()
     for t in sortperm([minimum(data.cost[:, t]) for t in tasks])
@@ -49,13 +62,33 @@ machine_of = greedy(data)
 (length(machine_of), sum(data.cost[k, t] for (t, k) in machine_of))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(100, 1389)</code></pre><p>Every task placed, at a cost of 1389. Vertigo takes a solution as a dictionary from your variables to their values; the variables left out are</p><ol><li>It computes the cost itself, and refuses a solution that breaks a</li></ol><p>constraint with an <code>ArgumentError</code> that names it.</p><pre><code class="language-julia hljs">model, decomposition = decompose(data)
 x = model[:x]
 known = Dict(x[k, t] =&gt; 1.0 for (t, k) in machine_of)</code></pre><p>With a time limit of zero, the search stops at once, and the incumbent can only be the known solution:</p><pre><code class="language-julia hljs">config = BranchCutPriceConfig(initial_solution = known, time_limit = 0.0)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-(result.status, result.incumbent.obj_value)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Vertigo.BranchCutPrice.TIME_LIMIT, 1389.0)</code></pre><p>The same short search as before, now with the known solution:</p><pre><code class="language-julia hljs">model, decomposition = decompose(data)
+solve!(model, decomposition, config)
+solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
+├ solver_name          : Vertigo
+├ Termination
+│ ├ termination_status : TIME_LIMIT
+│ ├ result_count       : 1
+│ ├ raw_status         : TIME_LIMIT
+│ └ objective_bound    : -Inf
+└ Solution (result = 1)
+  ├ primal_status        : FEASIBLE_POINT
+  ├ dual_status          : NO_SOLUTION
+  └ objective_value      : 1.38900e+03</code></pre><p>The same short search as before, now with the known solution:</p><pre><code class="language-julia hljs">model, decomposition = decompose(data)
 x = model[:x]
 known = Dict(x[k, t] =&gt; 1.0 for (t, k) in machine_of)
 config = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false, initial_solution = known)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-(result.status, result.best_dual_bound, result.incumbent.obj_value)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Vertigo.BranchCutPrice.OPTIMAL, 1359.9999999999995, 1360.0)</code></pre><p>The search now reports a solution and its gap to the bound.</p><h2 id="A-heuristic-at-each-node"><a class="docs-heading-anchor" href="#A-heuristic-at-each-node">A heuristic at each node</a><a id="A-heuristic-at-each-node-1"></a><a class="docs-heading-anchor-permalink" href="#A-heuristic-at-each-node" title="Permalink"></a></h2><p><code>primal_heuristic</code> is called at each node that is about to be branched, with the master LP solution as a dictionary from your variables to their values. This one rounds it: each task goes to the machine where its value is the largest, if there is room, else to the next one. It gives up, by returning <code>nothing</code>, if a task fits nowhere.</p><pre><code class="language-julia hljs">function round_master_solution(values, x)
+solve!(model, decomposition, config)
+solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
+├ solver_name          : Vertigo
+├ Termination
+│ ├ termination_status : NODE_LIMIT
+│ ├ result_count       : 1
+│ ├ raw_status         : NODE_LIMIT
+│ └ objective_bound    : 1.36000e+03
+└ Solution (result = 1)
+  ├ primal_status        : FEASIBLE_POINT
+  ├ dual_status          : NO_SOLUTION
+  └ objective_value      : 1.38900e+03</code></pre><p>The search now reports a solution and its gap to the bound.</p><h2 id="A-heuristic-at-each-node"><a class="docs-heading-anchor" href="#A-heuristic-at-each-node">A heuristic at each node</a><a id="A-heuristic-at-each-node-1"></a><a class="docs-heading-anchor-permalink" href="#A-heuristic-at-each-node" title="Permalink"></a></h2><p><code>primal_heuristic</code> is called at each node that is about to be branched, with the master LP solution as a dictionary from your variables to their values. This one rounds it: each task goes to the machine where its value is the largest, if there is room, else to the next one. It gives up, by returning <code>nothing</code>, if a task fits nowhere.</p><pre><code class="language-julia hljs">function round_master_solution(values, x)
     load = zeros(Int, length(machines))
     solution = Dict{VariableRef,Float64}()
     for t in tasks
@@ -79,13 +112,33 @@ config = BranchCutPriceConfig(
     node_limit = 2, rmp_heuristic = false,
     primal_heuristic = values -&gt; round_master_solution(values, x),
 )
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-(result.status, result.best_dual_bound, result.incumbent.obj_value)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Vertigo.BranchCutPrice.NODE_LIMIT, 1360.0000000000005, 1361.0)</code></pre><p>Rounding the master solution of the first node already gives a solution. In the run above it is the optimum, 1360, and two nodes are enough to prove it; the number of nodes changes from one run to the next.</p><h2 id="The-full-search"><a class="docs-heading-anchor" href="#The-full-search">The full search</a><a id="The-full-search-1"></a><a class="docs-heading-anchor-permalink" href="#The-full-search" title="Permalink"></a></h2><p>Both together, without a node limit:</p><pre><code class="language-julia hljs">model, decomposition = decompose(data)
+solve!(model, decomposition, config)
+solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
+├ solver_name          : Vertigo
+├ Termination
+│ ├ termination_status : NODE_LIMIT
+│ ├ result_count       : 1
+│ ├ raw_status         : NODE_LIMIT
+│ └ objective_bound    : 1.36000e+03
+└ Solution (result = 1)
+  ├ primal_status        : FEASIBLE_POINT
+  ├ dual_status          : NO_SOLUTION
+  └ objective_value      : 1.36100e+03</code></pre><p>The search ends with a solution, without the known one. Its value and the number of nodes change from one run to the next.</p><h2 id="The-full-search"><a class="docs-heading-anchor" href="#The-full-search">The full search</a><a id="The-full-search-1"></a><a class="docs-heading-anchor-permalink" href="#The-full-search" title="Permalink"></a></h2><p>Both together, without a node limit:</p><pre><code class="language-julia hljs">model, decomposition = decompose(data)
 x = model[:x]
 known = Dict(x[k, t] =&gt; 1.0 for (t, k) in machine_of)
 config = BranchCutPriceConfig(
     initial_solution = known,
     primal_heuristic = values -&gt; round_master_solution(values, x),
 )
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-(result.status, result.incumbent.obj_value)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(Vertigo.BranchCutPrice.OPTIMAL, 1360.0000000000002)</code></pre><h2 id="What-changed"><a class="docs-heading-anchor" href="#What-changed">What changed</a><a id="What-changed-1"></a><a class="docs-heading-anchor-permalink" href="#What-changed" title="Permalink"></a></h2><p>The two-node search went from a bound with no solution to a solution with a known gap, with either the greedy solution (1389) or the rounding heuristic; the full search proves the optimum, 1360.</p><p>Limits: the heuristic receives the master solution in your variables, not the columns. With <a href="../03_identical_machines/">identical</a> blocks, a solution is a vector of dictionaries, one per copy used. The restricted master heuristic (<code>rmp_heuristic</code>, on by default) is another source of solutions; see <a href="../../algorithms/primal_heuristics/#Primal-heuristics">Primal heuristics</a>. A known solution or a heuristic cannot be combined with a pricer set by <code>set_pricer!</code> yet: see the warning there.</p><p>Next, <a href="../08_welcome_tour/">a tour of the advanced features</a>.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../06_cuts/">« Cuts on the original variables</a><a class="docs-footer-nextpage" href="../08_welcome_tour/">A tour of the advanced features »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 19 December 2026 14:13">Saturday 19 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
+solve!(model, decomposition, config)
+solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
+├ solver_name          : Vertigo
+├ Termination
+│ ├ termination_status : OPTIMAL
+│ ├ result_count       : 1
+│ ├ raw_status         : OPTIMAL
+│ └ objective_bound    : 1.36000e+03
+└ Solution (result = 1)
+  ├ primal_status        : FEASIBLE_POINT
+  ├ dual_status          : NO_SOLUTION
+  └ objective_value      : 1.36000e+03</code></pre><h2 id="What-changed"><a class="docs-heading-anchor" href="#What-changed">What changed</a><a id="What-changed-1"></a><a class="docs-heading-anchor-permalink" href="#What-changed" title="Permalink"></a></h2><p>On its own, the two-node search finds a solution only by luck. With the greedy solution (1389) it always has one, hence a known gap, and the rounding heuristic looks for one at each node; the full search proves the optimum,</p><ol><li></li></ol><p>Limits: the heuristic receives the master solution in your variables, not the columns. With <a href="../03_identical_machines/">identical</a> blocks, a solution is a vector of dictionaries, one per copy used. The restricted master heuristic (<code>rmp_heuristic</code>, on by default) is another source of solutions; see <a href="../../algorithms/primal_heuristics/#Primal-heuristics">Primal heuristics</a>. A known solution or a heuristic cannot be combined with a pricer set by <code>set_pricer!</code> yet: see the warning there.</p><p>Next, <a href="../08_welcome_tour/">a tour of the advanced features</a>.</p><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../06_cuts/">« Cuts on the original variables</a><a class="docs-footer-nextpage" href="../08_welcome_tour/">A tour of the advanced features »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Saturday 19 December 2026 19:26">Saturday 19 December 2026</span>. Using Julia version 1.13.5.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
