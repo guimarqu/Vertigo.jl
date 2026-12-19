@@ -162,11 +162,92 @@ solution_summary(model)
 #     copy, `[identical(Symbol(:machine, i), 1) for i in 1:10]`, which gives
 #     the same bound, 4269.25.
 #
+# ## The solution of each copy
+#
+# In an integer solution, what does each copy do? `value(x[k, t])` cannot
+# tell: the variable belongs to the representative and has one value per copy,
+# so `value` throws. The answer is in the columns: each one is the solution of
+# one copy, and its value in the master is the number of copies that follow it.
+#
+# A fleet small enough to read: 7 tasks, two types of capacity 5, and a
+# rental cost of 5 per copy. Solve it by branch-and-price:
+
+data = (; VertigoDoc.small_gap()..., capacity = [5, 5])
+tasks = axes(data.cost, 2)
+opening = 5.0
+
+model = rented_fleet_model(K, type_of)
+decomposition, _ = @dantzig_wolfe model begin
+    x[k, _] => subproblem(k)
+    y[k] => setup(k)
+    assign[_] => master()
+    knapsack[k] => subproblem(k)
+end
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, BranchCutPriceConfig())
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert termination_status(model) == MOI.OPTIMAL #hide
+@assert objective_value(model) ≈ 78 #hide
+solution_summary(model)
+
+# The optimizer keeps the best integer solution, whose `non_zero_integral`
+# lists the columns used, each with its number of copies. `columns` gives the
+# content of a column, in the variables of the subproblem, and
+# `mapped_original_var` translates them into yours. This function returns one
+# dictionary per copy used:
+
+using Vertigo.Branching: bp_pool
+using Vertigo.Reformulation: mapped_original_var
+
+function copy_solutions(optimizer)
+    decomposition = optimizer.decomposition
+    pool_columns = columns(bp_pool(optimizer.workspace.ws))
+    solutions = Dict{VariableRef,Float64}[]
+    for (column_variable, nb_copies) in optimizer.output.incumbent.non_zero_integral
+        column = pool_columns[column_variable]
+        solution = Dict(
+            mapped_original_var(decomposition, column_sp_id(column), variable) => value
+            for (variable, value) in column_nonzero_entries(column)
+        )
+        for _ in 1:nb_copies
+            push!(solutions, copy(solution))
+        end
+    end
+    return solutions
+end
+
+solutions = copy_solutions(optimizer)
+@assert length(solutions) == 3 #hide
+nothing #hide
+
+# The type and the tasks of each copy used:
+
+x, y = model[:x], model[:y]
+fleet = [
+    (type = only(k for k in K if haskey(solution, y[k])),
+        tasks = [t for k in K for t in tasks if haskey(solution, x[k, t])])
+    for solution in solutions
+]
+@assert sort([type_of[c.type] for c in fleet]) == [1, 1, 2] #hide
+@assert sort(reduce(vcat, [c.tasks for c in fleet])) == 1:7 #hide
+fleet
+
+# Three copies are rented, two of them of type 1, each with its own tasks.
+# The copies of a type are interchangeable, so they have no number: their
+# order in the list means nothing.
+#
+# `bp_pool`, `mapped_original_var` and the fields of the optimizer are
+# internal, and may change. The function above also assumes that every
+# master variable is a column; with
+# [pure master variables](04_pure_master_variables.md), skip the entries of
+# `non_zero_integral` that are not in `pool_columns`.
+#
 # ## What you have, and what is next
 #
 # Declaring the copies identical cut the pricing problems per iteration from
 # ten to two for the same bound, 2202; a setup variable then priced the
-# rental of each copy, for a bound of 4269.25.
+# rental of each copy, for a bound of 4269.25. The columns of an integer
+# solution say what each copy does.
 #
 # Limits: branching is done on the representative's variables, and when the
 # columns of identical copies mix, the search can end with status
