@@ -104,41 +104,19 @@ nothing #hide
 # cost, stand in for the missing columns. The run stops when the two values
 # meet. The [Column generation](../algorithms/column_generation.md) page explains each phase and column.
 #
-# The bound is read from the model:
+# The results are read from the model, with the functions of JuMP:
 
-objective_bound(model)
+solution_summary(model)
 
-# It is the value of the master LP over *all* columns, not only those
-# generated, hence a bound on the integer optimum. Here it equals the optimum,
-# and an integer solution of that value was met along the way:
-
-(termination_status(model), objective_value(model))
-
-# The status is `OPTIMAL` because the solution reaches the bound. The tasks of
-# each machine in that solution:
+# `objective_bound` is the value of the master LP over *all* columns, not only
+# those generated, hence a bound on the integer optimum. Here it equals the
+# optimum, and an integer solution of that value was met along the way: the
+# status is `OPTIMAL` because the solution reaches the bound. The tasks of each
+# machine in that solution:
 
 x = model[:x]
 @assert all(sum(value(x[k, t]) for k in axes(x, 1)) ≈ 1 for t in axes(x, 2)) #hide
 [[t for t in axes(x, 2) if value(x[k, t]) > 0.5] for k in axes(x, 1)]
-
-# ## The same run, step by step
-#
-# The optimizer builds a workspace from the decomposition and the
-# configuration, and runs it. You can do it yourself, without the optimizer:
-# this is how you keep the workspace to inspect it afterwards, and the result
-# then holds the value of the master LP. The solver is the one of the JuMP
-# model. A decomposition serves one workspace, so it is built again here:
-
-model = VertigoDoc.gap_model(data)
-decomposition, _ = @dantzig_wolfe model begin
-    x[k, _] => subproblem(k)
-    assign[_] => master()
-    knapsack[k] => subproblem(k)
-end
-workspace = ColGenWorkspace(decomposition, ColGenConfig(silent = true))
-result = run_column_generation(workspace)
-@assert result.incumbent_dual_bound ≈ 63 #hide
-(result.status, result.master_lp_obj, result.incumbent_dual_bound)
 
 # ## What you have, and what is next
 #
