@@ -67,10 +67,11 @@ function solve(; knapsack_pricer = false, known = false, colgen = ColGenConfig(s
     x = model[:x]
     initial_solution = known ? Dict(x[k, t] => 1.0 for (t, k) in machine_of) : nothing
     config = BranchCutPriceConfig(; colgen, initial_solution, kwargs...)
-    timed = @timed run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-    result = timed.value
-    return (status = result.status, optimum = result.incumbent.obj_value,
-        root_bound = result.root_lp_value, nodes = result.nodes_explored,
+    optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+    set_optimizer(model, optimizer)
+    timed = @timed optimize!(model)
+    return (status = termination_status(model), optimum = objective_value(model),
+        bound = objective_bound(model), nodes = node_count(model),
         seconds = round(timed.time; digits = 1))
 end
 nothing #hide
@@ -89,29 +90,29 @@ runs = [
         colgen = ColGenConfig(silent = true, subgradient_iterations = 50, smoothing_alpha = 0.5)),
 ]
 for (_, run) in runs #hide
-    @assert run.status == Vertigo.OPTIMAL #hide
+    @assert run.status == MOI.OPTIMAL #hide
     @assert run.optimum ≈ 1360 #hide
-    @assert isapprox(run.root_bound, 1360; atol = 1e-4) #hide
+    @assert isapprox(run.bound, 1360; atol = 1e-4) #hide
 end #hide
 nothing #hide
 
 # ## The comparison
 #
-# Status, optimum and root bound are fixed by the mathematics and the same in
+# Status, optimum and bound are fixed by the mathematics and the same in
 # every run. Nodes and seconds come from this build and are **indicative
 # only**: they change from one run to the next, and the seconds include
 # compiling the code the first time it runs.
 
 using Markdown
-rows = ["| Features | Status | Optimum | Root bound | Nodes (indicative) | Seconds (indicative) |",
+rows = ["| Features | Status | Optimum | Bound | Nodes (indicative) | Seconds (indicative) |",
     "|:---|:---|:---|:---|:---|:---|"]
 for (name, run) in runs
     push!(rows, "| $name | $(run.status) | $(round(run.optimum; digits = 2)) | " *
-        "$(round(run.root_bound; digits = 2)) | $(run.nodes) | $(run.seconds) |")
+        "$(round(run.bound; digits = 2)) | $(run.nodes) | $(run.seconds) |")
 end
 Markdown.parse(join(rows, "\n"))
 
-# Every run proves the same optimum, 1360, from the same root bound: the
+# Every run proves the same optimum, 1360: the
 # features change how fast the search gets there, never where it ends.
 # Pricing knapsacks with a dynamic program instead of a MIP solver and
 # warming up the duals with a subgradient are the ones that act on the cost
