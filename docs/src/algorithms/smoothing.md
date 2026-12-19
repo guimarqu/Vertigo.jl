@@ -103,9 +103,11 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-result = run_col_gen(decomposition, ColGenConfig(smoothing_alpha = 0.5))
-@assert result.incumbent_dual_bound ≈ 63 # hide
-result.incumbent_dual_bound
+config = ColGenConfig(smoothing_alpha = 0.5)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+@assert objective_bound(model) ≈ 63 # hide
+objective_bound(model)
 ```
 
 !!! details "The model (`VertigoDoc.gap_model`)"

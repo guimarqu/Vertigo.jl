@@ -87,14 +87,23 @@ of each subproblem:
 set_models!(decomposition, backend(master), subproblem_models,
     Dict(PricingSubproblemId(k) => TaggedCI(index(upper[k])) for k in machines),
     Dict(PricingSubproblemId(k) => TaggedCI(index(lower[k])) for k in machines))
-by_hand = run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert by_hand.incumbent_dual_bound ≈ 63 # hide
-by_hand.incumbent_dual_bound
+nothing # hide
 ```
 
-To get an integer solution, give the decomposition to
-[`Vertigo.Optimizer`](@ref) instead of `run_col_gen`, and read the value of a
-variable with its key: `MOI.get(optimizer, MOI.VariablePrimal(), (k, t))`.
+**5. Solve.** There is no JuMP model to give the optimizer to: use
+[`Vertigo.Optimizer`](@ref) itself, through MOI. `nothing` keeps the solvers of
+the models you supplied:
+
+```@example recipes
+optimizer = Vertigo.Optimizer(decomposition, nothing, ColGenConfig(silent = true))
+MOI.optimize!(optimizer)
+by_hand = MOI.get(optimizer, MOI.ObjectiveBound())
+@assert by_hand ≈ 63 # hide
+by_hand
+```
+
+Read the value of a variable, in the integer solution, with its key:
+`MOI.get(optimizer, MOI.VariablePrimal(), (k, t))`.
 
 The same model through `@dantzig_wolfe` gives the same bound:
 
@@ -105,9 +114,10 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-annotated = run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert annotated.incumbent_dual_bound ≈ by_hand.incumbent_dual_bound # hide
-annotated.incumbent_dual_bound
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true)))
+optimize!(model)
+@assert objective_bound(model) ≈ by_hand # hide
+objective_bound(model)
 ```
 
 !!! details "The model (`VertigoDoc.gap_model`)"
@@ -181,9 +191,10 @@ end
 separator = CapacitySeparator(model[:y], opening_data)
 config = BranchCutPriceConfig(separator = separator, max_cut_rounds = 20,
     min_gap_improvement = 0.0, node_limit = 1, rmp_heuristic = false)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-@assert isapprox(result.root_lp_value, 440.395; atol = 1e-3) # hide
-(result.root_lp_value, separator.calls)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+@assert isapprox(objective_bound(model), 440.395; atol = 1e-3) # hide
+(objective_bound(model), separator.calls)
 ```
 
 !!! details "The model (`VertigoDoc.opening_costs_model`)"
@@ -234,10 +245,11 @@ decomposition, _ = @dantzig_wolfe model begin
     knapsack[k] => subproblem(k)
 end
 config = BranchCutPriceConfig(strategy = LastChildFirst(), rmp_heuristic = false)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-@assert result.status == Vertigo.OPTIMAL # hide
-@assert result.incumbent.obj_value ≈ 1360 # hide
-(result.status, result.incumbent.obj_value, result.nodes_explored)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+@assert termination_status(model) == MOI.OPTIMAL # hide
+@assert objective_value(model) ≈ 1360 # hide
+(termination_status(model), objective_value(model), node_count(model))
 ```
 
 The optimum is the one of the default strategy, 1360; the node count is

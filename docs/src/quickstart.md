@@ -47,8 +47,8 @@ nothing # hide
 ```
 
 Solve it by branch-and-price. [`Vertigo.Optimizer`](@ref) solves the
-decomposition, with HiGHS for the master and the subproblems, and
-`set_optimizer` gives it to the model. The search stops when the best integer
+decomposition, with HiGHS as the default solver of the master LP and the
+pricing problems, and `set_optimizer` gives it to the model. The search stops when the best integer
 solution matches the dual bound:
 
 ```@example quick

@@ -6,7 +6,7 @@ CurrentModule = Vertigo
 
 Column generation computes the bound of a decomposition: the value of the
 master LP over all the columns, without ever writing them all. It is what
-`run_col_gen` runs, and what every node of the
+[`Vertigo.Optimizer`](@ref) runs with a [`ColGenConfig`](@ref), and what every node of the
 [branch-cut-and-price](@ref "Branch-cut-and-price") tree runs again. Read
 this page to understand why a run stopped, what its bound means, and which
 setting changes each step.
@@ -58,8 +58,8 @@ Inside each phase, every box above runs the iteration described in
 The restricted master is the master problem over the columns generated so
 far. At the start of a first run it has none: only the pure master variables
 ``y`` and the rows of the linking and convexity constraints. It is what you
-see as `master_model(decomposition)` — a model of the same solver as your
-JuMP model, with one variable per column.
+see as `master_model(decomposition)`: a model with one variable per column,
+solved by the solver given to [`Vertigo.Optimizer`](@ref).
 
 Why start empty: any column could be wrong for the duals of the next
 iteration, and the phases below make even an empty master feasible.
@@ -125,9 +125,11 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-result = run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert result.status == master_infeasible # hide
-result.status
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true)))
+optimize!(model)
+@assert termination_status(model) == MOI.INFEASIBLE # hide
+@assert raw_status(model) == "master_infeasible" # hide
+(termination_status(model), raw_status(model))
 ```
 
 ## Phase 2
@@ -185,7 +187,7 @@ When that point yields no improving column at the true duals — a
 ### Price every subproblem
 
 Each subproblem solves ``\min_{x \in X^k} (c^k - \pi^\top A^k)\, x``, by
-default with the solver of your JuMP model. Each returns its best solution,
+default with the solver given to [`Vertigo.Optimizer`](@ref). Each returns its best solution,
 which becomes a candidate column, and its optimal value, which feeds the
 dual bound. A subproblem can be priced by your own algorithm instead of a
 solver, with `set_pricer!`: see the tutorial
@@ -210,11 +212,11 @@ checks its stop conditions.
 
 ## Result and status
 
-A run returns a `ColGenOutput` holding the status, ``z_{MLP}``
-(`master_lp_obj`), the best dual bound (`incumbent_dual_bound`) and the
-integer solution met on the way, if any (`ip_incumbent`).
+Read the result from the JuMP model: `objective_bound` is the best dual bound,
+and `objective_value` and `value` read the integer solution met on the way, if
+any (`has_values`). `raw_status` says how column generation ended:
 
-| Status | Meaning |
+| `raw_status` | Meaning |
 |:---|:---|
 | `optimal` | the master LP is solved over all columns: ``z_{MLP} = z_{DB}`` |
 | `master_infeasible` | no combination of columns satisfies the master constraints |
@@ -222,6 +224,13 @@ integer solution met on the way, if any (`ip_incumbent`).
 | `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight |
 | `time_limit` | the time limit reached; same |
 | `ip_pruned` | the bound reached the incumbent of the search tree |
+
+`termination_status` speaks of the model, not of the master LP: it is `OPTIMAL`
+only if the integer solution reaches the bound, and `OTHER_LIMIT` if column
+generation converged without one. See [`Vertigo.Optimizer`](@ref).
+
+Without JuMP, `run_col_gen` returns a `ColGenOutput`, which also holds
+``z_{MLP}``.
 
 A limit leaves a valid but weak bound. Here, five iterations are far from
 enough, and the bound is still negative:
@@ -233,9 +242,11 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-result = run_col_gen(decomposition, ColGenConfig(silent = true, max_cg_iterations = 5))
-@assert result.status == iteration_limit # hide
-(result.status, result.master_lp_obj, result.incumbent_dual_bound)
+config = ColGenConfig(silent = true, max_cg_iterations = 5)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+@assert termination_status(model) == MOI.ITERATION_LIMIT # hide
+(termination_status(model), objective_bound(model))
 ```
 
 Without the limit, the same model converges with ``z_{MLP} = z_{DB} = 63``:
@@ -247,10 +258,11 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-result = run_col_gen(decomposition, ColGenConfig(silent = true))
-@assert result.status == optimal # hide
-@assert result.incumbent_dual_bound ≈ 63 # hide
-(result.status, result.master_lp_obj, result.incumbent_dual_bound)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true)))
+optimize!(model)
+@assert raw_status(model) == "optimal" # hide
+@assert objective_bound(model) ≈ 63 # hide
+(raw_status(model), objective_bound(model))
 ```
 
 !!! details "The model (`VertigoDoc.gap_model`)"
@@ -260,7 +272,7 @@ result = run_col_gen(decomposition, ColGenConfig(silent = true))
 
 ## The log
 
-Unless `silent = true`, `run_col_gen` prints one line per iteration:
+Unless `silent = true`, column generation prints one line per iteration:
 
 | Column | Meaning |
 |:---|:---|
@@ -294,6 +306,3 @@ All in [`ColGenConfig`](@ref); see [Options](@ref).
   be changed. On a model whose costs are of that order, Phase 0 may end with
   artificial variables that Phase 1 then removes; the result is still
   correct, at the price of more iterations.
-- The result gives the value of the master's integer solution, not the
-  values of your variables. To read them, solve with
-  [`Vertigo.Optimizer`](@ref) and a `ColGenConfig`.

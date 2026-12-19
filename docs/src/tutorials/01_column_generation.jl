@@ -54,6 +54,8 @@ nothing #hide
 # For reference, HiGHS solves it directly; the optimum is 63:
 
 reference = VertigoDoc.gap_model(data)
+set_optimizer(reference, HiGHS.Optimizer)
+set_silent(reference)
 optimize!(reference)
 @assert objective_value(reference) ≈ 63 #hide
 objective_value(reference)
@@ -89,7 +91,7 @@ subproblem_of
 # master LP and the pricing problems, here HiGHS. A subproblem can have
 # [its own pricer](05_custom_pricer.md) instead. The configuration picks the
 # algorithm: with a [`ColGenConfig`](@ref), column generation alone.
-# `set_optimizer` gives it to the model, in place of HiGHS, and `optimize!`
+# `set_optimizer` gives it to the model, which had no solver, and `optimize!`
 # solves the master LP over all the columns, generating them as it goes. It
 # prints one line per iteration:
 

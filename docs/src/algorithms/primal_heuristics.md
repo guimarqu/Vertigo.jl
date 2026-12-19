@@ -66,9 +66,10 @@ x = model[:x]
 known = Dict(x[1, t] => 1.0 for t in (1, 2, 3, 6))
 merge!(known, Dict(x[2, t] => 1.0 for t in (4, 5, 7)))
 config = BranchCutPriceConfig(initial_solution = known, time_limit = 0.0)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-@assert result.incumbent.obj_value ≈ 69 # hide
-(result.status, result.incumbent.obj_value)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+@assert objective_value(model) ≈ 69 # hide
+solution_summary(model)
 ```
 
 !!! details "The model (`VertigoDoc.gap_model`)"
@@ -90,7 +91,8 @@ wrong = Dict(x[1, t] => 1.0 for t in (1, 2, 3, 6))
 merge!(wrong, Dict(x[2, t] => 1.0 for t in (1, 4, 5, 7)))
 config = BranchCutPriceConfig(initial_solution = wrong)
 message = try
-    run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
+    set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+    optimize!(model)
 catch err
     sprint(showerror, err)
 end

@@ -23,19 +23,24 @@ function decompose()
         assign[_] => master()
         knapsack[k] => subproblem(k)
     end
-    return decomposition
+    return model, decomposition
 end
 
 colgen = ColGenConfig(smoothing_alpha = 0.5, silent = true)
-bound = run_col_gen(decompose(), colgen).incumbent_dual_bound
+model, decomposition = decompose()
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, colgen))
+optimize!(model)
+bound = objective_bound(model)
 
 config = BranchCutPriceConfig(colgen = colgen, node_limit = 100, log_level = 0)
-result = run_branch_and_price(BranchCutPriceWorkspace(decompose(), config))
-@assert result.incumbent.obj_value ≈ 63 # hide
-(bound, result.incumbent.obj_value)
+model, decomposition = decompose()
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+@assert objective_value(model) ≈ 63 # hide
+(bound, objective_value(model))
 ```
 
-Each run gets its own decomposition.
+Each run gets its own model and decomposition.
 
 !!! details "The model (`VertigoDoc.gap_model`)"
     ```@example
