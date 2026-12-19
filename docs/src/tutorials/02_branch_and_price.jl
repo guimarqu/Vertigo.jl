@@ -24,7 +24,8 @@ size(data.cost)
 #     ```
 #
 # The decomposition is the one of the first tutorial: one subproblem per
-# machine. A function builds it, since each run needs its own.
+# machine. A function builds the model and its decomposition, since each run
+# needs its own.
 
 function decompose(data)
     model = VertigoDoc.gap_model(data)
@@ -33,7 +34,7 @@ function decompose(data)
         assign[_] => master()
         knapsack[k] => subproblem(k)
     end
-    return decomposition
+    return model, decomposition
 end
 nothing #hide
 
@@ -41,24 +42,29 @@ nothing #hide
 #
 # Column generation alone:
 
-cg = run_col_gen(decompose(data), ColGenConfig(silent = true))
-@assert cg.status == optimal #hide
-@assert isapprox(cg.incumbent_dual_bound, 1360; atol = 1e-4) #hide
-(cg.status, cg.incumbent_dual_bound, cg.ip_incumbent)
+model, decomposition = decompose(data)
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert raw_status(model) == "optimal" #hide
+@assert isapprox(objective_bound(model), 1360; atol = 1e-4) #hide
+(termination_status(model), objective_bound(model), has_values(model))
 
 # The bound is 1360, but no master LP solution along the way was integral:
 # there is no integer solution, so nothing proves that 1360 can be reached.
 #
 # ## Branch-and-price
 #
-# A `BranchCutPriceWorkspace` takes the
-# decomposition and a [`BranchCutPriceConfig`](@ref); `log_level = 1` prints
-# one line per node:
+# [`Vertigo.Optimizer`](@ref) runs branch-and-price when it gets a
+# [`BranchCutPriceConfig`](@ref); `log_level = 1` prints one line per node:
 
+model, decomposition = decompose(data)
 config = BranchCutPriceConfig(log_level = 1)
-result = run_branch_and_price(BranchCutPriceWorkspace(decompose(data), config))
-@assert result.status == Vertigo.OPTIMAL #hide
-@assert result.incumbent.obj_value ≈ 1360 #hide
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert termination_status(model) == MOI.OPTIMAL #hide
+@assert objective_value(model) ≈ 1360 #hide
 nothing #hide
 
 # Each node runs column generation with the columns of the nodes before it,
@@ -68,37 +74,16 @@ nothing #hide
 #
 # The result:
 
-(result.status, result.incumbent.obj_value, result.best_dual_bound)
+(termination_status(model), objective_value(model), objective_bound(model))
 
 # `OPTIMAL`: an integer solution of value 1360 exists, and the bound proves
-# that none is better. The status values are not exported, hence
-# `Vertigo.OPTIMAL`. The other fields are the number of nodes evaluated and
-# the master LP value at the root:
+# that none is better. The number of nodes evaluated:
 
-(result.nodes_explored, result.root_lp_value)
+node_count(model)
 
 # ## Reading the assignment
 #
-# The result holds the optimal value, not the machine of each task. To read
-# it, solve through the JuMP model: [`Vertigo.Optimizer`](@ref) takes the
-# decomposition, the solver of the master and the subproblems, and the same
-# configuration. `set_optimizer` then makes it the optimizer of the model, in
-# place of HiGHS.
-
-model = VertigoDoc.gap_model(data)
-decomposition, _ = @dantzig_wolfe model begin
-    x[k, _] => subproblem(k)
-    assign[_] => master()
-    knapsack[k] => subproblem(k)
-end
-optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, BranchCutPriceConfig())
-set_optimizer(model, optimizer)
-optimize!(model)
-@assert termination_status(model) == MOI.OPTIMAL #hide
-@assert objective_value(model) ≈ 1360 #hide
-(termination_status(model), objective_value(model))
-
-# `value` then works as with any solver. The number of tasks of each machine:
+# `value` works as with any solver. The number of tasks of each machine:
 
 x = model[:x]
 @assert sum(value.(x)) ≈ 100 #hide
@@ -115,9 +100,12 @@ x = model[:x]
 # the columns is turned off here, to show the search without it:
 
 config = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false)
-early = run_branch_and_price(BranchCutPriceWorkspace(decompose(data), config))
-@assert early.status in (Vertigo.NODE_LIMIT, Vertigo.OPTIMAL) #hide
-(early.status, early.best_dual_bound, early.incumbent)
+model, decomposition = decompose(data)
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+set_optimizer(model, optimizer)
+optimize!(model)
+@assert termination_status(model) in (MOI.NODE_LIMIT, MOI.OPTIMAL) #hide
+(termination_status(model), objective_bound(model), has_values(model))
 
 # `time_limit` works the same way, in seconds. The other settings of the
 # search — which node to explore next, how to branch — are on
