@@ -49,10 +49,10 @@ nothing #hide
 model, decomposition = decompose(data)
 short = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false)
 solve!(model, decomposition, short)
-(termination_status(model), objective_bound(model), has_values(model))
+solution_summary(model)
 
-# A bound, and `has_values` tells whether the search found an integer solution.
-# In this run it did not: the search cannot say how far from optimal it is.
+# A bound, and `result_count` tells whether the search found an integer
+# solution. In this run it did not: the search cannot say how far from optimal it is.
 #
 # ## A known solution
 #
@@ -95,7 +95,7 @@ nothing #hide
 config = BranchCutPriceConfig(initial_solution = known, time_limit = 0.0)
 solve!(model, decomposition, config)
 @assert objective_value(model) ≈ 1389 #hide
-(termination_status(model), objective_value(model))
+solution_summary(model)
 
 # The same short search as before, now with the known solution:
 
@@ -105,7 +105,7 @@ known = Dict(x[k, t] => 1.0 for (t, k) in machine_of)
 config = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false, initial_solution = known)
 solve!(model, decomposition, config)
 @assert objective_value(model) <= 1389 + 1e-6 #hide
-(termination_status(model), objective_bound(model), objective_value(model))
+solution_summary(model)
 
 # The search now reports a solution and its gap to the bound.
 #
@@ -154,7 +154,7 @@ config = BranchCutPriceConfig(
 )
 solve!(model, decomposition, config)
 @assert has_values(model) #hide
-(termination_status(model), objective_bound(model), objective_value(model))
+solution_summary(model)
 
 # Rounding the master solution of the first node already gives a solution.
 # In the run above it is the optimum, 1360, and two nodes are enough to
@@ -174,7 +174,7 @@ config = BranchCutPriceConfig(
 solve!(model, decomposition, config)
 @assert termination_status(model) == MOI.OPTIMAL #hide
 @assert objective_value(model) ≈ 1360 #hide
-(termination_status(model), objective_value(model))
+solution_summary(model)
 
 # ## What changed
 #
