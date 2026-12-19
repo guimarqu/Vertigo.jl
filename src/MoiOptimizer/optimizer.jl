@@ -12,8 +12,8 @@ branch-cut-and-price or by column generation alone. Give it to the JuMP model
 
 Inputs:
 - `decomp`: a decomposition that no workspace uses yet; set its pricers before
-- `sub_optimizer`: the solver of the master and of the subproblems that have no
-  pricer, as `JuMP.set_optimizer` takes it; `nothing` keeps the solvers these
+- `sub_optimizer`: the default solver, of the master and of the subproblems that
+  have no pricer, as `JuMP.set_optimizer` takes it; `nothing` keeps the solvers these
   models already have
 - `config`: a [`BranchCutPriceConfig`](@ref) for branch-cut-and-price, a
   [`ColGenConfig`](@ref) for column generation alone

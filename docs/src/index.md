@@ -141,11 +141,11 @@ let # hide
 end # hide
 ```
 
-Then you choose how far to go. `run_col_gen` solves the master LP
-and returns its bound; `run_branch_and_price` searches a tree whose
-every node runs column generation, until it proves an integer optimum. Every
-setting of both lives in two configuration objects, described on the
-[Options](@ref) page.
+Then you choose how far to go, by the configuration given to
+[`Vertigo.Optimizer`](@ref). With a [`ColGenConfig`](@ref), it solves the
+master LP, for its bound; with a [`BranchCutPriceConfig`](@ref), it searches a
+tree whose every node runs column generation, until it proves an integer
+optimum. The settings of both are on the [Options](@ref) page.
 
 ## Where the time goes
 

@@ -3,7 +3,7 @@
 # solves the same problems. This module is not part of Vertigo.
 module VertigoDoc
 
-using JuMP, HiGHS
+using JuMP
 
 include(joinpath("models", "gap_model.jl"))
 include(joinpath("models", "opening_costs.jl"))

@@ -85,7 +85,8 @@ decomposition, _ = @dantzig_wolfe model begin
     knapsack[k] => subproblem(k)
 end
 config = BranchCutPriceConfig(log_level = 2, node_limit = 3)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
 nothing # hide
 ```
 

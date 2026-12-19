@@ -8,7 +8,8 @@ Column generation gives the bound of the master LP; its solution is usually
 fractional. Branch-cut-and-price turns that bound into a proven integer
 optimum: it splits the problem into nodes, runs column generation (and cut
 rounds) at each, and closes a node when its bound cannot beat the best
-integer solution found. It is what `run_branch_and_price` runs.
+integer solution found. It is what [`Vertigo.Optimizer`](@ref) runs with a
+[`BranchCutPriceConfig`](@ref).
 
 With the notation of the [home page](@ref "The problem it solves"): each
 node has its own ``z_{DB}``, the search keeps the incumbent ``z_{IP}``, and
@@ -119,19 +120,21 @@ stay compatible with it. The choice of the variable is on
 
 ## Result and status
 
-A run returns a `BPOutput`: the status, the incumbent (its value is
-`incumbent.obj_value`), the best dual bound, the number of nodes evaluated,
-and the master LP value at the root after the cut rounds.
+Read the result from the JuMP model: `termination_status`, `objective_value`
+and `value` for the incumbent, `objective_bound` for the best dual bound,
+`node_count` for the number of nodes evaluated.
 
-| Status | Meaning |
+| `termination_status` | Meaning |
 |:---|:---|
 | `OPTIMAL` | the incumbent's value matches the best dual bound |
 | `INFEASIBLE` | the tree is explored, and no integer solution exists |
 | `NODE_LIMIT` | `node_limit` nodes evaluated first |
 | `TIME_LIMIT` | `time_limit` reached first |
-| `BRANCHING_INCOMPLETE` | nodes were left that could not be branched on (their columns are fractional although the original variables are integral) |
+| `OTHER_LIMIT` | `raw_status` is `BRANCHING_INCOMPLETE`: nodes were left that could not be branched on (their columns are fractional although the original variables are integral) |
 
-The status values are not exported: write `Vertigo.OPTIMAL`.
+Without JuMP, `run_branch_and_price` returns a `BPOutput`, which also holds the
+master LP value at the root after the cut rounds. Its status values are not
+exported: write `Vertigo.OPTIMAL`.
 
 ## Example: the search tree
 
@@ -151,10 +154,11 @@ decomposition, _ = @dantzig_wolfe model begin
 end
 tree_file = tempname() * ".dot"
 config = BranchCutPriceConfig(rmp_heuristic = false, dot_file = tree_file)
-result = run_branch_and_price(BranchCutPriceWorkspace(decomposition, config))
-@assert result.status == Vertigo.OPTIMAL # hide
-@assert result.incumbent.obj_value ≈ 1360 # hide
-(result.status, result.incumbent.obj_value, result.best_dual_bound)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+@assert termination_status(model) == MOI.OPTIMAL # hide
+@assert objective_value(model) ≈ 1360 # hide
+solution_summary(model)
 ```
 
 ```@example bcp
@@ -195,8 +199,6 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 
 ## Limits
 
-- `run_branch_and_price` returns the value of the incumbent, not the values of
-  your variables. To read them, solve with [`Vertigo.Optimizer`](@ref).
 - The node count, and the tree, change between runs of the same model: the
   order in which equal-looking columns and variables are met is not fixed.
-- Build a new decomposition and a new workspace for each run.
+- Build a new decomposition and a new optimizer for each run.

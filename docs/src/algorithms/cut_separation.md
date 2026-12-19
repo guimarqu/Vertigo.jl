@@ -151,11 +151,13 @@ nothing # hide
 The root node alone (`node_limit = 1`), without and then with the separator:
 
 ```@example cuts
-function root_bound(decomposition; kwargs...)
+function root_bound(model, decomposition; kwargs...)
     config = BranchCutPriceConfig(; node_limit = 1, rmp_heuristic = false, kwargs...)
-    return run_branch_and_price(BranchCutPriceWorkspace(decomposition, config)).root_lp_value
+    set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+    optimize!(model)
+    return objective_bound(model)
 end
-without = root_bound(decomposition)
+without = root_bound(model, decomposition)
 
 model = VertigoDoc.opening_costs_model(opening_data)  # a fresh decomposition for the second run
 decomposition, _ = @dantzig_wolfe model begin
@@ -165,7 +167,7 @@ decomposition, _ = @dantzig_wolfe model begin
     knapsack[k] => subproblem(k)
 end
 separator = capacity_separator(model[:y])
-with = root_bound(decomposition; separator, max_cut_rounds = 20, min_gap_improvement = 0.0)
+with = root_bound(model, decomposition; separator, max_cut_rounds = 20, min_gap_improvement = 0.0)
 @assert isapprox(without, 396.2954; atol = 1e-3) # hide
 @assert isapprox(with, 440.395; atol = 1e-3) # hide
 (without, with)
