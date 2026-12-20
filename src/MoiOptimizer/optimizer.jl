@@ -112,21 +112,6 @@ _run!(colgen_workspace) = run_column_generation(colgen_workspace)
 _column_pool(workspace::BranchCutPriceWorkspace) = bp_pool(workspace.ws)
 _column_pool(colgen_workspace) = bp_pool(colgen_workspace)
 
-_incumbent(output::BPOutput) = output.incumbent
-_incumbent(output::ColGenOutput) = output.ip_incumbent
-
-_node_count(output::BPOutput) = Int64(output.nodes_explored)
-_node_count(::ColGenOutput) = Int64(0)
-
-_dual_bound(output::BPOutput, _decomp) = output.best_dual_bound
-
-function _dual_bound(output::ColGenOutput, decomp)
-    if isnothing(output.incumbent_dual_bound)
-        return is_minimization(decomp) ? -Inf : Inf
-    end
-    return output.incumbent_dual_bound
-end
-
 # ── Solvers of the master and the subproblems ────────────────────────────
 
 _set_sub_optimizer!(_decomp, ::Nothing) = nothing
@@ -218,8 +203,9 @@ end
 
 function MOI.optimize!(optimizer::Optimizer)
     output = _run!(optimizer.workspace)
-    if !isnothing(_incumbent(output))
-        _record_incumbent!(optimizer, _incumbent(output))
+    solution = best_integer_solution(output)
+    if !isnothing(solution)
+        _record_incumbent!(optimizer, solution)
     end
     optimizer.output = output
     return nothing
@@ -246,41 +232,7 @@ function MOI.get(optimizer::Optimizer, ::MOI.TerminationStatus)
     if isnothing(optimizer.output)
         return MOI.OPTIMIZE_NOT_CALLED
     end
-    return _termination_status(optimizer.output, optimizer.decomposition)
-end
-
-function _termination_status(output::BPOutput, _decomp)
-    status = output.status
-    if status == BranchCutPrice.OPTIMAL
-        return MOI.OPTIMAL
-    elseif status == BranchCutPrice.INFEASIBLE
-        return MOI.INFEASIBLE
-    elseif status == BranchCutPrice.NODE_LIMIT
-        return MOI.NODE_LIMIT
-    elseif status == BranchCutPrice.TIME_LIMIT
-        return MOI.TIME_LIMIT
-    end
-    # BRANCHING_INCOMPLETE: no MOI status says that no branching rule applies.
-    return MOI.OTHER_LIMIT
-end
-
-function _termination_status(output::ColGenOutput, decomp)
-    incumbent = output.ip_incumbent
-    # Column generation stops within this distance of the bound.
-    if !isnothing(incumbent) &&
-            abs(incumbent.obj_value - _dual_bound(output, decomp)) < ColGen.LP_GAP_TOL
-        return MOI.OPTIMAL
-    end
-    status = output.status
-    if status == ColGen.master_infeasible || status == ColGen.subproblem_infeasible
-        return MOI.INFEASIBLE
-    elseif status == ColGen.iteration_limit
-        return MOI.ITERATION_LIMIT
-    elseif status == ColGen.time_limit
-        return MOI.TIME_LIMIT
-    end
-    # The master LP is solved, the model is not.
-    return MOI.OTHER_LIMIT
+    return moi_termination_status(optimizer.output)
 end
 
 function MOI.get(optimizer::Optimizer, ::MOI.RawStatusString)
@@ -289,7 +241,7 @@ end
 
 function MOI.get(optimizer::Optimizer, ::MOI.ResultCount)
     output = optimizer.output
-    return isnothing(output) || isnothing(_incumbent(output)) ? 0 : 1
+    return isnothing(output) || isnothing(best_integer_solution(output)) ? 0 : 1
 end
 
 function MOI.get(optimizer::Optimizer, attr::MOI.PrimalStatus)
@@ -301,21 +253,21 @@ MOI.get(::Optimizer, ::MOI.DualStatus) = MOI.NO_SOLUTION
 
 function MOI.get(optimizer::Optimizer, attr::MOI.ObjectiveValue)
     MOI.check_result_index_bounds(optimizer, attr)
-    return _incumbent(optimizer.output).obj_value
+    return best_integer_solution(optimizer.output).obj_value
 end
 
 function MOI.get(optimizer::Optimizer, attr::MOI.ObjectiveBound)
     if isnothing(optimizer.output)
         throw(MOI.GetAttributeNotAllowed(attr, "`optimize!` was not called."))
     end
-    return _dual_bound(optimizer.output, optimizer.decomposition)
+    return best_dual_bound(optimizer.output)
 end
 
 function MOI.get(optimizer::Optimizer, attr::MOI.NodeCount)
     if isnothing(optimizer.output)
         throw(MOI.GetAttributeNotAllowed(attr, "`optimize!` was not called."))
     end
-    return _node_count(optimizer.output)
+    return Int64(explored_node_count(optimizer.output))
 end
 
 function MOI.get(

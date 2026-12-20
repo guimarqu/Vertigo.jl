@@ -50,6 +50,7 @@ include("test_artificial_vars_e2e.jl")
 include("test_dual_bound_e2e.jl")
 include("test_rmp_heuristic_e2e.jl")
 include("test_pricing_optimization_e2e.jl")
+include("test_output_interface_e2e.jl")
 include("test_setup_variable_e2e.jl")
 include("test_knapsack_pricer_e2e.jl")
 include("test_oracle_pricer_e2e.jl")
@@ -62,6 +63,8 @@ include("test_lot_sizing_e2e.jl")
 # ────────────────────────────────────────────────────────────────────────────────────────
 
 include("test_optimizer_e2e.jl")
+include("test_non_incremental_solver_e2e.jl")
+include("test_integer_objective_e2e.jl")
 
 # ────────────────────────────────────────────────────────────────────────────────────────
 # Entry point
@@ -77,12 +80,15 @@ function run()
     test_rmp_heuristic_e2e()
     test_artificial_vars_e2e()
     test_pricing_optimization_e2e()
+    test_output_interface_e2e()
     test_setup_variable_e2e()
     test_knapsack_pricer_e2e()
     test_oracle_pricer_e2e()
     test_subgradient_e2e()
     test_lot_sizing_e2e()
     test_optimizer_e2e()
+    test_non_incremental_solver_e2e()
+    test_integer_objective_e2e()
 end
 
 end # module VertigoE2eTests
