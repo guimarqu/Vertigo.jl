@@ -20,12 +20,15 @@ struct PatternRule
 end
 
 """
-    @dantzig_wolfe model begin
+    @dantzig_wolfe model [optimizer = optimizer] begin
         pattern => assignment
         ...
     end
 
 Macro for declarative Dantzig-Wolfe decomposition specification.
+
+`optimizer` is the solver of the master and of the subproblems. Without it,
+they get the one attached to `model`.
 
 # Pattern Syntax
 - `name[index1, index2, ...]` — variable or constraint pattern
@@ -52,18 +55,44 @@ Macro for declarative Dantzig-Wolfe decomposition specification.
 end
 ```
 
+With a solver of its own for the master and the subproblems:
+```julia
+@dantzig_wolfe model optimizer = HiGHS.Optimizer begin
+    x[m, _] => subproblem(m)
+    knapsack[m] => subproblem(m)
+    coverage[_] => master()
+end
+```
+
 Returns `(decomp::DWReformulation, sp_id_map::Dict)`. Solver parameters are
 set on the resulting models; see [`dantzig_wolfe_decomposition`](@ref).
 """
 macro dantzig_wolfe(model, block)
+    return _dantzig_wolfe_expr(model, nothing, block)
+end
+
+macro dantzig_wolfe(model, option, block)
+    return _dantzig_wolfe_expr(model, parse_optimizer_option(option), block)
+end
+
+function _dantzig_wolfe_expr(model, optimizer, block)
     patterns = parse_block(block)
     fn_name = gensym("generated_annotation")
     method_defs = generate_method_definitions(fn_name, patterns)
 
     return quote
         $(method_defs...)
-        dantzig_wolfe_decomposition($(esc(model)), $fn_name)
+        dantzig_wolfe_decomposition(
+            $(esc(model)), $fn_name; optimizer = $(esc(optimizer))
+        )
     end
+end
+
+function parse_optimizer_option(option)
+    if !Meta.isexpr(option, :(=), 2) || option.args[1] != :optimizer
+        error("Expected optimizer = ..., got: $option")
+    end
+    return option.args[2]
 end
 
 function parse_block(block::Expr)

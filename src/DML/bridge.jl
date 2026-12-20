@@ -24,6 +24,8 @@ opt = optimizer_with_attributes(HiGHS.Optimizer, "threads" => 1)
 decomp, sp_map = dantzig_wolfe_decomposition(model, ann; optimizer=opt)
 ```
 
+[`@dantzig_wolfe`](@ref) takes the same keyword.
+
 To set a parameter on one model, call `MOI.set` on `master_model(decomp)`
 or on a model in `sp_models(decomp)`:
 
@@ -324,11 +326,16 @@ function _solver_parameters(optimizer::HiGHS.Optimizer)
     ]
 end
 
+# The solver under the layers JuMP adds: bridges, and a second cache when the
+# solver does not support incremental changes. An empty cache gives `nothing`.
 _unwrap_optimizer(opt) = opt
-function _unwrap_optimizer(
-    opt::MOI.Bridges.LazyBridgeOptimizer
-)
-    return opt.model
+
+function _unwrap_optimizer(opt::MOI.Bridges.LazyBridgeOptimizer)
+    return _unwrap_optimizer(opt.model)
+end
+
+function _unwrap_optimizer(opt::MOI.Utilities.CachingOptimizer)
+    return _unwrap_optimizer(opt.optimizer)
 end
 
 function _extract_costs(obj::JuMP.AffExpr)
