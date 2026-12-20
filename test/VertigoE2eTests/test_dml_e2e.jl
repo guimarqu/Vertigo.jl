@@ -418,15 +418,15 @@ function test_dml_ranged_constraint_as_two_rows()
     end
 end
 
-# Three items of weight 5 and bins of capacity 10: a bin holds two items, and
-# y is the setup variable of a bin.
-# Hand computation: every column covers at most two of the three items, so
+# Items of weight 5 and bins of capacity 10: a bin holds two items, and y is
+# the setup variable of a bin.
+# Hand computation for three items: every column covers at most two of them, so
 # the LP needs at least 3 / 2 = 1.5 bins, reached by the three pairs at 1/2.
-function _build_dml_bin_packing(nb_bins)
-    weight = [5.0, 5.0, 5.0]
+function _build_dml_bin_packing(nb_bins; nb_items=3, lm=0)
+    weight = fill(5.0, nb_items)
     capacity = 10.0
     items = eachindex(weight)
-    K = identical(:bins, nb_bins)
+    K = identical(:bins, nb_bins; lm=lm)
 
     model = Model(HiGHS.Optimizer)
     set_silent(model)
@@ -464,6 +464,55 @@ function test_dml_bin_packing_too_few_bins()
         decomp = _build_dml_bin_packing(1)
         output = run_col_gen(decomp, ColGenConfig(silent=true))
         @test output.status == master_infeasible
+    end
+end
+
+# The same bins, at most one of them, for four items. An item left out of the
+# bin costs 3, through a pure master variable.
+function _build_dml_bin_packing_with_penalty()
+    items = 1:4
+    K = identical(:bins, 1)
+
+    model = Model(HiGHS.Optimizer)
+    set_silent(model)
+    @variable(model, x[k in K, i in items], Bin)
+    @variable(model, y[k in K], Bin)
+    @variable(model, 0 <= left_out[i in items] <= 1)
+    @constraint(model, knapsack[k in K],
+        sum(5.0 * x[k, i] for i in items) <= 10.0 * y[k])
+    @constraint(model, cover[i in items],
+        sum(x[k, i] for k in K) + left_out[i] >= 1)
+    @objective(model, Min, sum(y[k] for k in K) + 3 * sum(left_out))
+
+    decomp, _ = @dantzig_wolfe model begin
+        x[k, _] => subproblem(k)
+        y[k] => setup(k)
+        left_out[_] => master()
+        knapsack[k] => subproblem(k)
+        cover[_] => master()
+    end
+    return decomp
+end
+
+# In both tests the convexity dual is nonzero in every dual solution, so a
+# bound that counts it twice, or not at all, is wrong.
+function test_dml_bin_packing_binding_multiplicity(; smoothing_alpha=0.0)
+    config = ColGenConfig(smoothing_alpha=smoothing_alpha, silent=true)
+    @testset "[dml] bin packing, upper multiplicity binding, root bound 7" begin
+        # By hand: the only bin costs 1 and saves 2 × 3, the other two items
+        # cost 2 × 3. One more bin would save 5 again: ν_ub = -5.
+        output = run_col_gen(_build_dml_bin_packing_with_penalty(), config)
+        @test output.status == optimal
+        @test output.master_lp_obj ≈ 7.0 atol=1e-6
+        @test output.incumbent_dual_bound ≈ 7.0 atol=1e-6
+    end
+    @testset "[dml] bin packing, lower multiplicity binding, root bound 2" begin
+        # By hand: one bin holds the two items, but two must be used. Each bin
+        # required beyond the first costs 1: ν_lb = 1.
+        output = run_col_gen(_build_dml_bin_packing(3; nb_items=2, lm=2), config)
+        @test output.status == optimal
+        @test output.master_lp_obj ≈ 2.0 atol=1e-6
+        @test output.incumbent_dual_bound ≈ 2.0 atol=1e-6
     end
 end
 
@@ -509,6 +558,7 @@ function test_dml_e2e()
         test_dml_fixed_master_cost(; smoothing_alpha)
         test_dml_dual_bound_pure_master(; smoothing_alpha)
         test_dml_bin_packing_identical(; smoothing_alpha)
+        test_dml_bin_packing_binding_multiplicity(; smoothing_alpha)
         test_dml_gap_identical_machines(; smoothing_alpha)
     end
     test_dml_objective_constant_incumbent()
