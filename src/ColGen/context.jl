@@ -722,10 +722,27 @@ function new_iteration_output(
     master_ip_primal_sol,
     master_lp_dual_sol,
 )
+    if unbounded_master
+        mlp = _inf(min_sense)
+    end
     return ColGenIterationOutput(
         mlp, db, nb_new_cols, master_lp_dual_sol, master_ip_primal_sol,
         infeasible_subproblem, master_lp_primal_sol
     )
+end
+
+_is_master_unbounded(output::ColGenIterationOutput) =
+    !isnothing(output.master_lp_obj) && isinf(output.master_lp_obj)
+
+# The artificial variables of Phase 0 have a finite cost: a master LP whose
+# columns earn more is unbounded, although the problem may not be. Phase 1,
+# which ignores the original costs, then takes over.
+_check_master_bounded(::Phase0, _) = nothing
+function _check_master_bounded(::Union{Phase1,Phase2}, output)
+    if _is_master_unbounded(output)
+        throw(UnboundedProblemError("Unbounded master problem."))
+    end
+    return nothing
 end
 
 get_dual_bound(output::ColGenIterationOutput) = output.dual_bound
@@ -773,15 +790,20 @@ function new_phase_output(
     iteration,
     inc_dual_bound
 )
+    _check_master_bounded(phase, colgen_iter_output)
     mlp = colgen_iter_output.master_lp_obj
     bounds_meet = _do_bounds_meet(ws, phase, colgen_iter_output, inc_dual_bound)
     subprob_inf = colgen_iter_output.subproblem_infeasible
-    converged   = bounds_meet || (colgen_iter_output.nb_columns_added == 0 && !subprob_inf)
+    is_unbounded = _is_master_unbounded(colgen_iter_output)
+    converged   = bounds_meet ||
+        (colgen_iter_output.nb_columns_added == 0 && !subprob_inf && !is_unbounded)
     # Read the stored solution, not the master: columns may have been added since
     # the last solve, and some solvers then drop their results. Without a stored
     # solution, the master LP was infeasible and no column was added.
     primal_sol = colgen_iter_output.master_lp_primal_sol
-    has_art = if isnothing(primal_sol)
+    has_art = if is_unbounded
+        true
+    elseif isnothing(primal_sol)
         has_artificial_vars_in_solution(ws)
     else
         _has_artificial_vars_in_solution(ws, primal_sol; tol=RC_IMPROVING_TOL)
