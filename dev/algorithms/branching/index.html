@@ -13,27 +13,27 @@ optimize!(model)</code></pre><pre class="documenter-example-output"><code class=
 **** Local DB = -1e+12, global bounds : [ -1e+12 , N/A ], TIME = 0h0m0s4t
 **** 1 open nodes, 0 columns (0 active), 0 cuts
 ********************************************************************************
-**** Node 1 done (BRANCH) -- DB = 1360.0, Inc = N/A, Gap =      N/A, TIME = 0h0m13s69t
+**** Node 1 done (BRANCH) -- DB = 1360.0, Inc = N/A, Gap =      N/A, TIME = 0h0m13s86t
 
 ********************************************************************************
 **** BaB tree node 2 (depth 1)
-**** Branching constraint: x[10,41] &lt;= 0
-**** Local DB = 1360.0, global bounds : [ 1360.0 , N/A ], TIME = 0h0m13s99t
-**** 2 open nodes, 2700 columns (2700 active), 0 cuts
+**** Branching constraint: x[9,27] &lt;= 0
+**** Local DB = 1360.0, global bounds : [ 1360.0 , N/A ], TIME = 0h0m14s15t
+**** 2 open nodes, 2698 columns (2698 active), 0 cuts
 ********************************************************************************
-**** Node 2 done (BRANCH) -- DB = 1360.0, Inc = N/A, Gap =      N/A, TIME = 0h0m14s5t
+**** Node 2 done (BRANCH) -- DB = 1360.0, Inc = N/A, Gap =      N/A, TIME = 0h0m14s31t
 
 ********************************************************************************
 **** BaB tree node 4 (depth 2)
-**** Branching constraint: x[4,31] &lt;= 0
-**** Local DB = 1360.0, global bounds : [ 1360.0 , N/A ], TIME = 0h0m14s5t
-**** 3 open nodes, 2700 columns (2700 active), 0 cuts
+**** Branching constraint: x[4,3] &lt;= 0
+**** Local DB = 1360.0, global bounds : [ 1360.0 , N/A ], TIME = 0h0m14s32t
+**** 3 open nodes, 2714 columns (2714 active), 0 cuts
 ********************************************************************************
-**** Node 4 done (BRANCH) -- DB = 1360.0, Inc = N/A, Gap =      N/A, TIME = 0h0m14s52t
+**** Node 4 done (FEASBL) -- DB = 1360.0, Inc = 1360.0, Gap =    0.00%, TIME = 0h0m14s50t
 
 ********************************************************************************
-**** Node limit reached.
-**** DB = 1360.0, Inc = N/A, Gap =      N/A, Nodes = 3, Cuts = 0, TIME = 0h0m14s53t
+**** Optimal solution found.
+**** DB = 1360.0, Inc = 1360.0, Gap =    0.00%, Nodes = 3, Cuts = 0, TIME = 0h0m14s50t
 ********************************************************************************</code></pre><details class="admonition is-details" id="The-model-(VertigoDoc.gap_model)-c6d2cf539a8edea3"><summary class="admonition-header">The model (`VertigoDoc.gap_model`)<a class="admonition-anchor" href="#The-model-(VertigoDoc.gap_model)-c6d2cf539a8edea3" title="Permalink"></a></summary><div class="admonition-body"><div class="markdown"><pre><code class="language-julia"># Every task goes to exactly one machine, and the load of a machine stays
 # within its capacity.
 function gap_model&#40;data&#41;
