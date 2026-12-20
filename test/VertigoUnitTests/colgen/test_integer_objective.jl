@@ -21,7 +21,8 @@ end
 function _iteration_output(value, variable_values = Dict{MOI.VariableIndex,Float64}())
     return Vertigo.ColGen.ColGenIterationOutput(
         value, nothing, 1, nothing, nothing, false,
-        MasterPrimalSolution(PrimalMoiSolution(value, variable_values))
+        MasterPrimalSolution(PrimalMoiSolution(value, variable_values)),
+        false
     )
 end
 

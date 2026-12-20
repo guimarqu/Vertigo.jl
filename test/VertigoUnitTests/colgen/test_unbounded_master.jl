@@ -30,7 +30,7 @@ _phase_output(ws, phase, output) = new_phase_output(
 function test_unbounded_master()
     @testset "[unbounded_master] Phase 0 stops on an unbounded master" begin
         ws, output = _unbounded_phase0_iteration()
-        @test output.master_lp_obj == -Inf
+        @test output.master_unbounded
         @test stop_colgen_phase(ws, Phase0(), output, nothing, nothing, 2)
     end
     @testset "[unbounded_master] Phase 1 follows an unbounded Phase 0" begin
@@ -40,9 +40,8 @@ function test_unbounded_master()
         @test !phase_output.colgen_converged
         @test next_phase(ColGenPhaseIterator(0), Phase0(), phase_output) isa Phase1
     end
-    @testset "[unbounded_master] an unbounded master in $phase throws" for
-            phase in (Phase1(), Phase2())
+    @testset "[unbounded_master] an unbounded master in Phase 2 throws" begin
         ws, output = _unbounded_phase0_iteration()
-        @test_throws UnboundedProblemError _phase_output(ws, phase, output)
+        @test_throws UnboundedProblemError _phase_output(ws, Phase2(), output)
     end
 end

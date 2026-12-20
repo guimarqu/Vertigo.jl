@@ -633,6 +633,7 @@ struct ColGenIterationOutput
     master_ip_primal_sol::Union{Nothing,MasterIpPrimalSol}
     subproblem_infeasible::Bool
     master_lp_primal_sol::Union{Nothing,MasterPrimalSolution}
+    master_unbounded::Bool
 end
 
 colgen_iteration_output_type(::ColGenWorkspace) = ColGenIterationOutput
@@ -722,24 +723,19 @@ function new_iteration_output(
     master_ip_primal_sol,
     master_lp_dual_sol,
 )
-    if unbounded_master
-        mlp = _inf(min_sense)
-    end
     return ColGenIterationOutput(
         mlp, db, nb_new_cols, master_lp_dual_sol, master_ip_primal_sol,
-        infeasible_subproblem, master_lp_primal_sol
+        infeasible_subproblem, master_lp_primal_sol, unbounded_master
     )
 end
 
-_is_master_unbounded(output::ColGenIterationOutput) =
-    !isnothing(output.master_lp_obj) && isinf(output.master_lp_obj)
-
 # The artificial variables of Phase 0 have a finite cost: a master LP whose
 # columns earn more is unbounded, although the problem may not be. Phase 1,
-# which ignores the original costs, then takes over.
-_check_master_bounded(::Phase0, _) = nothing
-function _check_master_bounded(::Union{Phase1,Phase2}, output)
-    if _is_master_unbounded(output)
+# which ignores the original costs, then takes over. The objective of Phase 1,
+# a sum of artificial variables, is bounded by zero.
+_check_master_bounded(::Union{Phase0,Phase1}, _) = nothing
+function _check_master_bounded(::Phase2, output)
+    if output.master_unbounded
         throw(UnboundedProblemError("Unbounded master problem."))
     end
     return nothing
@@ -794,7 +790,7 @@ function new_phase_output(
     mlp = colgen_iter_output.master_lp_obj
     bounds_meet = _do_bounds_meet(ws, phase, colgen_iter_output, inc_dual_bound)
     subprob_inf = colgen_iter_output.subproblem_infeasible
-    is_unbounded = _is_master_unbounded(colgen_iter_output)
+    is_unbounded = colgen_iter_output.master_unbounded
     converged   = bounds_meet ||
         (colgen_iter_output.nb_columns_added == 0 && !subprob_inf && !is_unbounded)
     # Read the stored solution, not the master: columns may have been added since
