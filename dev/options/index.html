@@ -20,7 +20,7 @@ config = BranchCutPriceConfig(colgen = colgen, node_limit = 100, log_level = 0)
 model, decomposition = decompose()
 set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
 optimize!(model)
-(bound, objective_value(model))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(63.00000000000045, 63.0)</code></pre><p>Each run gets its own model and decomposition.</p><details class="admonition is-details" id="The-model-(VertigoDoc.gap_model)-c6d2cf539a8edea3"><summary class="admonition-header">The model (`VertigoDoc.gap_model`)<a class="admonition-anchor" href="#The-model-(VertigoDoc.gap_model)-c6d2cf539a8edea3" title="Permalink"></a></summary><div class="admonition-body"><div class="markdown"><pre><code class="language-julia"># Every task goes to exactly one machine, and the load of a machine stays
+(bound, objective_value(model))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(63.0, 63.0)</code></pre><p>Each run gets its own model and decomposition.</p><details class="admonition is-details" id="The-model-(VertigoDoc.gap_model)-c6d2cf539a8edea3"><summary class="admonition-header">The model (`VertigoDoc.gap_model`)<a class="admonition-anchor" href="#The-model-(VertigoDoc.gap_model)-c6d2cf539a8edea3" title="Permalink"></a></summary><div class="admonition-body"><div class="markdown"><pre><code class="language-julia"># Every task goes to exactly one machine, and the load of a machine stays
 # within its capacity.
 function gap_model&#40;data&#41;
     machines &#61; axes&#40;data.cost, 1&#41;
