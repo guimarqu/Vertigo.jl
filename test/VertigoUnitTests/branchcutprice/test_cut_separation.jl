@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: MIT
 
 using Vertigo.BranchCutPrice: _separate_and_add_cuts!, _add_robust_cut!
+using Vertigo.ColGen: DualMoiSolution, MasterDualSolution, TaggedCI,
+    _compute_sp_reduced_costs
 
 function test_cut_separation_after_column_insertion()
     @testset "[cut_separation] separates after a column is added to the master" begin
@@ -53,7 +55,49 @@ function test_cut_separation_pure_master_variable()
     end
 end
 
+function test_cut_separation_setup_variable()
+    @testset "[cut_separation] a cut on a setup variable" begin
+        # Three items, two per bin: the master LP uses 3/2 bins, and rounding
+        # up gives the valid cut y >= 2.
+        K = identical(:bins, 3)
+        model = Model(HiGHS.Optimizer)
+        set_silent(model)
+        @variable(model, x[k in K, i in 1:3], Bin)
+        @variable(model, y[k in K], Bin)
+        @constraint(model, cover[i in 1:3], sum(x[k, i] for k in K) >= 1)
+        @constraint(model, capacity[k in K], sum(x[k, i] for i in 1:3) <= 2 * y[k])
+        @objective(model, Min, sum(y[k] for k in K))
+        decomp, sp_ids = @dantzig_wolfe model begin
+            x[k, _] => subproblem(k)
+            y[k] => setup(k)
+            cover[_] => master()
+            capacity[k] => subproblem(k)
+        end
+        space = BranchCutPriceWorkspace(decomp, BranchCutPriceConfig())
+        cg_output = run_column_generation(space.ws)
+        @test cg_output.status == Vertigo.ColGen.optimal
+        @test cg_output.master_lp_obj ≈ 1.5 atol=1e-6
+
+        cut = SeparatedCut{VariableRef}(Dict(y[K] => 1.0), MOI.GreaterThan(2.0))
+        cut_row = _add_robust_cut!(space, cut)
+
+        MOI.optimize!(space.backend)
+        @test MOI.get(space.backend, MOI.TerminationStatus()) == MOI.OPTIMAL
+        @test MOI.get(space.backend, MOI.ObjectiveValue()) ≈ 2.0 atol=1e-6
+
+        # The cost of y is 1 and the dual of the cut 0.25: 1 - 0.25 = 0.75.
+        dual_sol = MasterDualSolution(
+            DualMoiSolution(0.5, Dict(cut_row => 0.25)), TaggedCI[]
+        )
+        sp_id = sp_ids[K]
+        reduced_costs = _compute_sp_reduced_costs(space.ws, Phase2(), dual_sol, sp_id)
+        _, sp_y = Vertigo.mapped_subproblem_var(decomp, y[K])
+        @test reduced_costs[sp_y] ≈ 0.75 atol=1e-10
+    end
+end
+
 function test_cut_separation()
     test_cut_separation_after_column_insertion()
     test_cut_separation_pure_master_variable()
+    test_cut_separation_setup_variable()
 end
