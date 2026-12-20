@@ -116,8 +116,9 @@ function solve_restricted_master_ip!(
         nz_cont = Tuple{MOI.VariableIndex,Float64}[]
         for (col_var, _) in columns(pool)
             val = MOI.get(backend, MOI.VariablePrimal(), col_var)
-            if val > 0.5
-                push!(nz_int, (col_var, round(Int, val)))
+            n = round(Int, val)
+            if !iszero(n)
+                push!(nz_int, (col_var, n))
             end
         end
         for pmv in pure_master_variables(decomp)
@@ -125,8 +126,9 @@ function solve_restricted_master_ip!(
                 backend, MOI.VariablePrimal(), pmv.id
             )
             if pure_master_is_integer(decomp, pmv)
-                if abs(val) > 0.5
-                    push!(nz_int, (pmv.id, round(Int, val)))
+                n = round(Int, val)
+                if !iszero(n)
+                    push!(nz_int, (pmv.id, n))
                 end
             else
                 if abs(val) > 1e-6
