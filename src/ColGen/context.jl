@@ -648,7 +648,15 @@ function new_phase_output(
     )
     subprob_inf = colgen_iter_output.subproblem_infeasible
     converged   = lp_gap_closed || (colgen_iter_output.nb_columns_added == 0 && !subprob_inf)
-    has_art = has_artificial_vars_in_solution(ws)
+    # Read the stored solution, not the master: columns may have been added since
+    # the last solve, and some solvers then drop their results. Without a stored
+    # solution, the master LP was infeasible and no column was added.
+    primal_sol = colgen_iter_output.master_lp_primal_sol
+    has_art = if isnothing(primal_sol)
+        has_artificial_vars_in_solution(ws)
+    else
+        _has_artificial_vars_in_solution(ws, primal_sol; tol=RC_IMPROVING_TOL)
+    end
     ip_pruned_flag = _dual_bound_dominated(
         ws, inc_dual_bound, ws.ip_primal_bound
     )
