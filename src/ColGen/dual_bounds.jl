@@ -106,10 +106,15 @@ function compute_dual_bound(
         end
     end
 
-    # 4. Pure master variable contribution
-    pure_master_contrib = compute_dual_bound_pure_master_contribution(
-        decomp, dual_values
-    )
+    # 4. Pure master variable contribution, at the cost of the current phase
+    pure_master_contrib = 0.0
+    for y_var in pure_master_variables(decomp)
+        rc_y = _objective_cost(phase, pure_master_cost(decomp, y_var))
+        for entry in pure_master_coupling_coefficients(decomp, y_var)
+            rc_y -= entry.coefficient * dual_values(entry.constraint_id)
+        end
+        pure_master_contrib += rc_y * pure_master_lagrangian_value(decomp, y_var, rc_y)
+    end
 
     return mast_dual_sol.sol.obj_value - convexity_contrib -
         pure_master_bound_contrib + sp_contrib + pure_master_contrib
