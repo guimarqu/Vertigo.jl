@@ -9,7 +9,8 @@ Why a branch-and-price run ended.
 
 - `OPTIMAL`: the incumbent's value matches the best dual bound.
 - `INFEASIBLE`: the tree was fully explored without an incumbent.
-- `NODE_LIMIT`: the node limit was reached first.
+- `NODE_LIMIT`: the node limit was reached first, or the search strategy
+  dropped nodes that could hold a better solution (beam search).
 - `TIME_LIMIT`: the time limit was reached first.
 - `BRANCHING_INCOMPLETE`: the search ended with nodes it could not branch:
   their projection onto the original variables is integral but their

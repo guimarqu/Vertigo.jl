@@ -293,6 +293,20 @@ function test_branch_and_price()
         @test output.best_dual_bound ≈ 150.0 atol = 1e-10
     end
 
+    # A beam search ends with the nodes it dropped still open.
+    @testset "[branch_and_price] an open node left without an incumbent is not INFEASIBLE" begin
+        space, _ = root_with_bound(150.0)
+        output = TreeSearch.output(space)
+        @test output.status == Vertigo.NODE_LIMIT
+        @test isnothing(output.incumbent)
+    end
+
+    @testset "[branch_and_price] no node left and no incumbent is INFEASIBLE" begin
+        space, root = root_with_bound(150.0)
+        delete!(space.open_node_bounds, root.id)
+        @test TreeSearch.output(space).status == Vertigo.INFEASIBLE
+    end
+
     @testset "[branch_and_price] the global dual bound covers open and unbranchable nodes" begin
         space, root = root_with_bound(155.0)
         space.unbranchable_node_bounds[root.id + 1] = 150.0
