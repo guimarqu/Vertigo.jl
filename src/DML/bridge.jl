@@ -168,7 +168,7 @@ function dantzig_wolfe_decomposition(
     _warn_if_not_incremental(_unwrap_optimizer(JuMP.backend(master_model)))
 
     # Deterministic sp_id mapping
-    sorted_ids = sort(collect(user_sp_ids))
+    sorted_ids = _sort_indexes(collect(user_sp_ids))
     sp_id_map = Dict(
         id => PricingSubproblemId(i)
         for (i, id) in enumerate(sorted_ids)
@@ -195,7 +195,7 @@ function dantzig_wolfe_decomposition(
         sp_id = sp_id_map[user_id]
         sp_model = sp_jump_models[user_id]
         for (var_name, indexes) in var_by_names
-            for idx in sort(collect(indexes))
+            for idx in _sort_indexes(collect(indexes))
                 orig_var = get_scalar_object(model, var_name, idx)
                 reform_var = var_mapping[orig_var]
                 moi_idx = JuMP.index(reform_var)
@@ -417,7 +417,7 @@ function _register_coupling_data!(
     end
 
     for (constr_name, constr_indexes) in master_constrs
-        for idx in sort(collect(constr_indexes))
+        for idx in _sort_indexes(collect(constr_indexes))
             orig_constr = get_scalar_object(
                 model, constr_name, idx
             )
@@ -487,7 +487,7 @@ function _register_pure_master_data!(
     isempty(master_vars) && return
 
     for (var_name, indexes) in master_vars
-        for idx in sort(collect(indexes))
+        for idx in _sort_indexes(collect(indexes))
             orig_var = get_scalar_object(model, var_name, idx)
             reform_var = var_mapping[orig_var]
             moi_idx = JuMP.index(reform_var)
