@@ -301,6 +301,16 @@ function test_branch_and_price()
         @test space.best_dual_bound ≈ 150.0 atol = 1e-10
     end
 
+    @testset "[branch_and_price] the global dual bound never passes the incumbent" begin
+        space, _ = root_with_bound(155.0)
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(150.0))
+        Vertigo.BranchCutPrice._recompute_global_dual_bound!(space)
+        output = TreeSearch.output(space)
+        # The node left cannot improve on 150: the incumbent is optimal.
+        @test output.status == Vertigo.OPTIMAL
+        @test output.best_dual_bound ≈ 150.0 atol = 1e-10
+    end
+
     @testset "[branch_and_price] the dot node label shows the node bound" begin
         io = IOBuffer()
         Vertigo.BranchCutPrice._write_dot_node(

@@ -245,9 +245,19 @@ function _recompute_global_dual_bound!(space::BranchCutPriceWorkspace)
     end
     # The nodes keep their raw bounds: the cut loop and the branching compare
     # them with master LP values.
-    space.best_dual_bound = ColGen.tightest_bound(
-        space.ws, is_minimization(space.ws) ? minimum(bounds) : maximum(bounds)
+    minimize = is_minimization(space.ws)
+    node_bound = ColGen.tightest_bound(
+        space.ws, minimize ? minimum(bounds) : maximum(bounds)
     )
+    # The bounds of the nodes left can all be worse than the incumbent, which
+    # then bounds the optimum: a beam search never closes the nodes it drops.
+    space.best_dual_bound = if isnothing(space.incumbent)
+        node_bound
+    elseif minimize
+        min(node_bound, space.incumbent.obj_value)
+    else
+        max(node_bound, space.incumbent.obj_value)
+    end
     return
 end
 
