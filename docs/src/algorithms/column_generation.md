@@ -90,7 +90,8 @@ them out as soon as real columns can do the job.
 
 - no column has a negative reduced cost
 - ``z_{MLP}`` and the iteration's dual bound ``z_{DB}`` are within
-  ``10^{-6}``
+  ``10^{-6}``, or round to the same integer with an
+  [integer objective](@ref "Integer objective")
 - the iteration count exceeds `max_cg_iterations`
 - the dual bound reaches the incumbent value: the node can be pruned (only
   inside branch-and-price)
@@ -137,6 +138,33 @@ optimize!(model)
 Phase 2 removes the artificial variables and optimises the original costs.
 It is reached after Phase 1 proved the master feasible, or after Phase 0 hit
 a limit. Its stop conditions are those of Phase 0.
+
+## Integer objective
+
+When every integer solution has an integer objective value, a bound of 22.5
+already proves 23. Vertigo does not look for this: state it with
+`integer_objective = true` in [`ColGenConfig`](@ref). In minimisation (a
+maximisation rounds down):
+
+- Phases 0 and 2 stop as soon as
+  ``\lceil z_{DB} \rceil = \lceil z_{MLP} \rceil``, if no artificial variable is
+  left in the master solution. The status is `optimal`, although the master LP
+  is only solved up to the rounding.
+- [branch-cut-and-price](branch_cut_price.md#Close-or-keep-the-node) prunes a
+  node when ``\lceil z_{DB} \rceil \ge z_{IP}``, and reports a rounded global
+  bound.
+
+A bound less than ``10^{-4}`` above an integer rounds to that integer, as it may
+be numerical noise. The option does not help when the master LP value is just
+above an integer: the bound has to pass it.
+
+Integer costs on integer variables are enough, with an integer constant in the
+objective; costs on continuous variables are not. If the statement is wrong, the
+result can be wrong too. Vertigo throws an `ArgumentError` if it meets an integer
+solution that disproves it, but it may not meet any.
+
+With column generation alone, the termination status does not use the rounding:
+it stays `OTHER_LIMIT` when the integer solution is above the raw bound.
 
 ## One iteration
 
@@ -218,7 +246,7 @@ any (`has_values`). `raw_status` says how column generation ended:
 
 | `raw_status` | Meaning |
 |:---|:---|
-| `optimal` | the master LP is solved over all columns: ``z_{MLP} = z_{DB}`` |
+| `optimal` | the master LP is solved over all columns: ``z_{MLP} = z_{DB}``, up to the rounding with an [integer objective](@ref "Integer objective") |
 | `master_infeasible` | no combination of columns satisfies the master constraints |
 | `subproblem_infeasible` | a subproblem has no solution |
 | `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight |
@@ -298,6 +326,7 @@ All in [`ColGenConfig`](@ref); see [Options](@ref).
 | `smoothing_alpha` | [Smooth the duals](@ref) |
 | `max_misprice_iterations` | [Smooth the duals](@ref) |
 | `subgradient_iterations` | [Subgradient warm start (optional)](@ref) |
+| `integer_objective` | [Integer objective](@ref) |
 | `silent` | [The log](@ref) |
 
 ## Limits

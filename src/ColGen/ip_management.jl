@@ -173,6 +173,7 @@ end
 function update_inc_primal_sol!(
     ws::ColGenWorkspace, ::Nothing, new_sol::MasterIpPrimalSol
 )
+    check_integer_objective(ws, new_sol)
     current = ws.ip_incumbent
     if isnothing(current) || _is_strictly_better(ws, new_sol, current)
         ws.ip_incumbent = new_sol

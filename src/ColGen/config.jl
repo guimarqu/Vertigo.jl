@@ -24,6 +24,14 @@ Cheap to construct, copy, and compare.
   pricing is fast compared to the master LP.
   It needs finite bounds on the pure master variables and finite upper
   multiplicities.
+- `integer_objective`: state that every integer solution has an integer
+  objective value (default: `false`). A dual bound is then as good as the next
+  integer, so column generation stops as soon as the dual bound and the master
+  LP value round to the same one, with the status `optimal`, and branch-and-price
+  prunes a node whose rounded bound reaches the incumbent. Integer costs on
+  integer variables are enough, with an integer constant; costs on continuous
+  variables are not. A wrong statement can make the result wrong: Vertigo only
+  throws an `ArgumentError` if it meets an integer solution that disproves it.
 - `silent`: if `true`, skip logging (default: `false`).
 - `time_limit`: wall-clock limit in seconds of one column generation run
   (default: `Inf`). It is checked between iterations, so a running
@@ -34,6 +42,7 @@ struct ColGenConfig
     max_cg_iterations::Int
     max_misprice_iterations::Int
     subgradient_iterations::Int
+    integer_objective::Bool
     silent::Bool
     time_limit::Float64
     function ColGenConfig(;
@@ -41,11 +50,12 @@ struct ColGenConfig
         max_cg_iterations::Int = 1000,
         max_misprice_iterations::Int = 10,
         subgradient_iterations::Int = 0,
+        integer_objective::Bool = false,
         silent::Bool = false,
         time_limit::Float64 = Inf
     )
         new(smoothing_alpha, max_cg_iterations,
             max_misprice_iterations, subgradient_iterations,
-            silent, time_limit)
+            integer_objective, silent, time_limit)
     end
 end

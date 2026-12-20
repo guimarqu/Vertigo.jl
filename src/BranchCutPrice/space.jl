@@ -230,8 +230,11 @@ function _recompute_global_dual_bound!(space::BranchCutPriceWorkspace)
         end
         return
     end
-    space.best_dual_bound = is_minimization(space.ws) ?
-        minimum(bounds) : maximum(bounds)
+    # The nodes keep their raw bounds: the cut loop and the branching compare
+    # them with master LP values.
+    space.best_dual_bound = ColGen.tightest_bound(
+        space.ws, is_minimization(space.ws) ? minimum(bounds) : maximum(bounds)
+    )
     return
 end
 
