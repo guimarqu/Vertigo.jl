@@ -89,6 +89,10 @@ function solve_restricted_master_ip!(
     pool = bp_pool(space.ws)
     decomp = bp_decomp(space.ws)
 
+    # The MIP solve drops the basis of the master LP, which strong branching
+    # starts its probes from.
+    basis = capture_basis(backend)
+
     # Add integrality constraints to column variables and integer
     # pure master variables.
     int_cis = MOI.ConstraintIndex{MOI.VariableIndex,MOI.Integer}[]
@@ -165,6 +169,7 @@ function solve_restricted_master_ip!(
     end
 
     MOI.set(backend, MOI.TimeLimitSec(), nothing)
+    restore_basis!(backend, basis)
 
     return result
 end

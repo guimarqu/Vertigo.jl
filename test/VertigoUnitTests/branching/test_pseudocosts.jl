@@ -11,6 +11,18 @@ using Vertigo.Branching: PseudocostRecord, PseudocostTracker,
 using Vertigo.BranchCutPrice: BPNodeData
 using Vertigo.Reformulation: get_primal_solution
 
+# Keeps the score of each probed candidate, in order.
+struct ScoreRecorder <: Vertigo.Branching.BranchingContext
+    scores::Vector{Float64}
+end
+
+function Vertigo.Branching.after_candidate_probed(
+    recorder::ScoreRecorder, _phase, _idx::Int, _candidate, score::Float64, _result
+)
+    push!(recorder.scores, score)
+    return
+end
+
 function test_pseudocosts()
     @testset "[pseudocosts] cold start" begin
         tracker = PseudocostTracker{Int}()
@@ -179,13 +191,16 @@ function test_pseudocosts()
     @testset "[MultiPhaseStrongBranching] lookahead stops early" begin
         inst = fractional_root_gap_instance()
         decomp = build_gap_decomp(inst)
-        # lookahead=1, all unreliable -> at most 2 probed
+        # lookahead=1, all unreliable: the first candidate that does not improve
+        # the best score is the last one probed.
+        recorder = ScoreRecorder(Float64[])
         rb = MultiPhaseStrongBranching(
             max_candidates=100,
             phases=[CGProbePhase(
                 max_cg_iterations=5, lookahead=1
             )],
-            reliability_threshold=100
+            reliability_threshold=100,
+            branching_ctx=recorder
         )
         space = BranchCutPriceWorkspace(
             decomp,
@@ -203,8 +218,13 @@ function test_pseudocosts()
         @test result.status == branching_ok
 
         # Verify lookahead actually cut the loop
-        n_probed = length(rb.pseudocosts.records)
-        @test n_probed <= 2
+        scores = recorder.scores
+        nb_candidates = length(
+            Vertigo.Branching.find_fractional_variables(space.ws, primal; tol=1e-6)
+        )
+        @test 2 <= length(scores) < nb_candidates
+        @test all(scores[i] > scores[i-1] for i in 2:(length(scores)-1))
+        @test scores[end] <= scores[end-1]
     end
 
     @testset "[MultiPhaseStrongBranching] e2e small GAP" begin
