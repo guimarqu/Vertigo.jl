@@ -107,8 +107,9 @@ function compute_dual_bound(
     end
 
     # 4. Pure master variable contribution
-    pure_master_contrib = compute_dual_bound_pure_master_contribution(
-        decomp, dual_values
+    pure_master_contrib = pure_master_contribution_at_cost(
+        decomp, dual_values,
+        y_var -> _objective_cost(phase, pure_master_cost(decomp, y_var))
     )
 
     return mast_dual_sol.sol.obj_value - convexity_contrib -

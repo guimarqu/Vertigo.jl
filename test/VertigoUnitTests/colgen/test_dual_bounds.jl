@@ -2,8 +2,8 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.ColGen: compute_dual_bound, MasterDualSolution, DualMoiSolution
-using Vertigo.Reformulation: TaggedCI, VI_EQ, VI_GEQ, pure_master_coupling_coefficients
+using Vertigo.ColGen: compute_dual_bound, MasterDualSolution, DualMoiSolution, Phase1
+using Vertigo.Reformulation: TaggedCI, VI_EQ, VI_GEQ, VI_LEQ, pure_master_coupling_coefficients
 
 # `y ≥ 2` has no upper bound, so the master has no `y ≤ ub` constraint and
 # no dual for it. With every `assign` dual at 0.5, the reduced cost of `y`
@@ -51,5 +51,30 @@ function test_colgen_dual_bound_fixed_pure_master()
         dual_bound = compute_dual_bound(ws, Phase2(), sps_db, dual_sol)
 
         @test dual_bound ≈ 4.5 atol=1e-10
+    end
+end
+
+# `2 ≤ y ≤ 7` costs 3, but nothing in Phase 1. With every `assign` dual at 0.5,
+# its reduced cost is then -1.5, which is also the dual of `y ≤ 7`. The
+# Lagrangian bound is 3 × 0.5 - 1.5 × 7 = -9.
+function test_colgen_dual_bound_pure_master_phase1()
+    @testset "[dual_bounds] pure master variable has no cost in Phase 1" begin
+        decomp = build_pure_master_y_decomp(
+            y -> (set_lower_bound(y, 2); set_upper_bound(y, 7))
+        )
+        y_var = only(pure_master_variables(decomp))
+        duals = Dict{TaggedCI,Float64}(
+            entry.constraint_id => 0.5
+            for entry in pure_master_coupling_coefficients(decomp, y_var)
+        )
+        duals[TaggedCI(y_var.id.value, VI_LEQ)] = -1.5
+        # Dual objective: 0.5 × 1 for each of the three `assign`, minus 1.5 × 7.
+        dual_sol = MasterDualSolution(DualMoiSolution(-9.0, duals), TaggedCI[])
+        ws = ColGenWorkspace(decomp, ColGenConfig())
+        sps_db = Dict(sp_id => 0.0 for sp_id in subproblem_ids(decomp))
+
+        dual_bound = compute_dual_bound(ws, Phase1(), sps_db, dual_sol)
+
+        @test dual_bound ≈ -9.0 atol=1e-10
     end
 end
