@@ -570,7 +570,23 @@ function test_dml_subproblem_variable_integrality()
     end
 end
 
+function test_dml_feasibility_sense()
+    @testset "[dml] a model without an objective is a minimization" begin
+        model = Model()
+        @variable(model, x[k in 1:2, t in 1:2], Bin)
+        @constraint(model, assign[t in 1:2], sum(x[k, t] for k in 1:2) == 1)
+        decomp, _ = @dantzig_wolfe model begin
+            x[k, _] => subproblem(k)
+            assign[_] => master()
+        end
+        @test Vertigo.Reformulation.is_minimization(decomp)
+        sense = MOI.get(master_model(decomp), MOI.ObjectiveSense())
+        @test sense == MOI.MIN_SENSE
+    end
+end
+
 function test_dml()
+    test_dml_feasibility_sense()
     test_dml_macro_basic_gap()
     test_dml_annotation_function()
     test_dml_containers_real_indices()

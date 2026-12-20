@@ -80,7 +80,7 @@ function dantzig_wolfe_decomposition(
     # Create master JuMP model
     master_model = JuMP.Model()
     JuMP.set_objective_sense(
-        master_model, JuMP.objective_sense(model)
+        master_model, _objective_sense(model)
     )
 
     var_mapping = VariableMapping()
@@ -175,8 +175,7 @@ function dantzig_wolfe_decomposition(
     )
 
     # Build DWReformulation via builder
-    sense = JuMP.objective_sense(model)
-    minimize = (sense == MOI.MIN_SENSE)
+    minimize = _objective_sense(model) == MOI.MIN_SENSE
     builder = DWReformulationBuilder{JuMP.VariableRef}(
         minimize=minimize
     )
@@ -333,6 +332,13 @@ end
 
 _object_label(name, ::Tuple{}) = string(name)
 _object_label(name, idx) = string(name, "[", join(idx, ", "), "]")
+
+# A model without an objective is a minimization of 0: column generation needs a
+# sense for its artificial variables.
+function _objective_sense(model)
+    sense = JuMP.objective_sense(model)
+    return sense == MOI.FEASIBILITY_SENSE ? MOI.MIN_SENSE : sense
+end
 
 function _get_optimizer(model::JuMP.Model)
     be = JuMP.backend(model)

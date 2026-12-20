@@ -236,7 +236,7 @@ function _register_objective!(
     # set, would be copied as a `VariableIndex` objective, whose coefficients
     # column generation cannot modify.
     original_obj_func = JuMP.objective_function(model, JuMP.AffExpr)
-    original_obj_sense = JuMP.objective_sense(model)
+    original_obj_sense = _objective_sense(model)
     reform_obj_func = _replace_vars_in_func(
         original_obj_func, reform_model, var_mapping;
         preserve_constant=is_master
