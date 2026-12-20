@@ -131,7 +131,7 @@ function test_lp_basis_after_rmp_heuristic()
     @testset "[lp_basis] the restricted master heuristic keeps the basis" begin
         space, cg_output = _space_at_fractional_root()
         basis = capture_basis(space.backend)
-        Vertigo.BranchCutPrice.solve_restricted_master_ip!(space, cg_output)
+        Vertigo.BranchCutPrice.solve_restricted_master_ip!(space, cg_output, 60.0)
         after = capture_basis(space.backend)
         @test !isnothing(after)
         @test _same_basis(after, basis)
