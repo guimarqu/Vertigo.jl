@@ -51,6 +51,14 @@ function test_non_incremental_solver_decomposition()
         decomp = _decompose_small_assignment(model)
         @test all(m -> _solver(m) isa NonIncrementalOptimizer, reform_models(decomp))
     end
+    @testset "[non_incremental] the decomposition warns once" begin
+        model = _small_assignment_model(; model = Model(NonIncrementalOptimizer))
+        @test_logs (:warn, r"no incremental interface") _decompose_small_assignment(model)
+    end
+    @testset "[non_incremental] no warning with an incremental solver" begin
+        model = _small_assignment_model(; model = Model(HiGHS.Optimizer))
+        @test_logs _decompose_small_assignment(model)
+    end
 end
 
 # Issue #179: a phase stopped by the iteration limit ends right after adding
