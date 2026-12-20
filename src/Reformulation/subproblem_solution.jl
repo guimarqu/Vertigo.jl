@@ -29,7 +29,7 @@ objective_value(sol::_SpSolution) = sol.obj_value
 @inline nonzero_entries(sol::_SpSolution) = sol.entries
 
 function solution_value(sol::_SpSolution, sp_var::_VI)
-    idx = searchsortedfirst(sol.entries, (sp_var, -Inf); by=first)
+    idx = searchsortedfirst(sol.entries, (sp_var, -Inf); by = e -> e[1].value)
     if idx <= length(sol.entries) && first(sol.entries[idx]) == sp_var
         return sol.entries[idx][2]
     end
