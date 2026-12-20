@@ -51,21 +51,6 @@ function test_non_incremental_solver_decomposition()
         decomp = _decompose_small_assignment(model)
         @test all(m -> _solver(m) isa NonIncrementalOptimizer, reform_models(decomp))
     end
-    @testset "[non_incremental] @dantzig_wolfe takes the solver" begin
-        # Not the solver of the model, to see which one is used.
-        model = _small_assignment_model(; model = Model(HiGHS.Optimizer))
-        decomp, _ = @dantzig_wolfe model optimizer = NonIncrementalOptimizer begin
-            x[k, _] => subproblem(k)
-            assign[_] => master()
-            knapsack[k] => subproblem(k)
-        end
-        @test all(m -> _solver(m) isa NonIncrementalOptimizer, reform_models(decomp))
-    end
-    @testset "[non_incremental] @dantzig_wolfe refuses another option" begin
-        @test_throws "Expected optimizer = ..." (
-            Vertigo.DML.parse_optimizer_option(:(solver = HiGHS.Optimizer))
-        )
-    end
 end
 
 # Issue #179: a phase stopped by the iteration limit ends right after adding

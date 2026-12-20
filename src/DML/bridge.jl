@@ -24,8 +24,6 @@ opt = optimizer_with_attributes(HiGHS.Optimizer, "threads" => 1)
 decomp, sp_map = dantzig_wolfe_decomposition(model, ann; optimizer=opt)
 ```
 
-[`@dantzig_wolfe`](@ref) takes the same keyword.
-
 To set a parameter on one model, call `MOI.set` on `master_model(decomp)`
 or on a model in `sp_models(decomp)`:
 
