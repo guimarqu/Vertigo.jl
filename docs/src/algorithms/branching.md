@@ -60,7 +60,7 @@ rows of the nodes it enters. Each child inherits its parent's bound.
 
 ## When nothing can be branched on
 
-If every integer original variable is integral, there are two cases:
+If every integer original variable is integral, there are three cases:
 
 - the columns are integral too: the master solution is an integer solution,
   and the node is closed as feasible
@@ -69,6 +69,8 @@ If every integer original variable is integral, there are two cases:
   while their sum stays integral. Vertigo cannot branch there; the node
   keeps its bound, and the run ends with status `BRANCHING_INCOMPLETE` if
   such a node could change the result
+- column generation hit `max_cg_iterations` before it converged: a missing
+  column could give a better solution, so the node is kept in the same way
 
 ## Example
 

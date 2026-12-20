@@ -131,7 +131,7 @@ and `value` for the incumbent, `objective_bound` for the best dual bound,
 | `INFEASIBLE` | the tree is explored, and no integer solution exists |
 | `NODE_LIMIT` | `node_limit` nodes evaluated first |
 | `TIME_LIMIT` | `time_limit` reached first |
-| `OTHER_LIMIT` | `raw_status` is `BRANCHING_INCOMPLETE`: nodes were left that could not be branched on (their columns are fractional although the original variables are integral) |
+| `OTHER_LIMIT` | `raw_status` is `BRANCHING_INCOMPLETE`: nodes were left that could not be branched on (the original variables are integral, but the columns are fractional or column generation hit `max_cg_iterations`) |
 
 Without JuMP, `run_branch_and_price` returns a `BPOutput`, which also holds the
 master LP value at the root after the cut rounds. Its status values are not

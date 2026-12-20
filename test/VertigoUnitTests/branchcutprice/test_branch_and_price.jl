@@ -228,9 +228,9 @@ function test_branch_and_price()
         end
         return space, root, (task_1, both, task_2)
     end
-    function set_master_lp_values!(root, values)
+    function set_master_lp_values!(root, values; status = Vertigo.ColGen.optimal)
         root.user_data.cg_output = Vertigo.ColGen.ColGenOutput(
-            Vertigo.ColGen.optimal, root.dual_bound, root.dual_bound, nothing,
+            status, root.dual_bound, root.dual_bound, nothing,
             MasterPrimalSolution(PrimalMoiSolution(root.dual_bound, values)),
             true
         )
@@ -256,6 +256,22 @@ function test_branch_and_price()
         @test isempty(children)
         @test !haskey(space.open_node_bounds, root.id)
         @test isempty(space.unbranchable_node_bounds)
+    end
+
+    # The master solution costs 160 but the node only proves 150: a column that
+    # was not generated yet could give a solution in between.
+    @testset "[branch_and_price] integral columns at the iteration limit do not close the node" begin
+        space, root, (task_1, both, task_2) = unbranchable_root(150.0)
+        set_master_lp_values!(
+            root, Dict(task_1 => 1.0, both => 0.0, task_2 => 1.0);
+            status = Vertigo.ColGen.iteration_limit
+        )
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(160.0))
+        children = TreeSearch.branch!(space, root)
+        output = TreeSearch.output(space)
+        @test output.status == Vertigo.BRANCHING_INCOMPLETE
+        @test isempty(children)
+        @test output.best_dual_bound ≈ 150.0 atol = 1e-10
     end
 
     @testset "[branch_and_price] a fractional integer pure master variable leaves the node unbranchable" begin
