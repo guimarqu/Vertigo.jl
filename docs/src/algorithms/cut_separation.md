@@ -75,6 +75,9 @@ function in a `CustomCutSeparator` and pass it as `separator` in
 by default, which turns separation off. The separator must return valid
 inequalities: Vertigo does not check them.
 
+A cut may only contain variables of the subproblems. One on a pure master
+variable throws an `ArgumentError`.
+
 ## When the rounds stop
 
 After each round, the node goes on with another round of column generation

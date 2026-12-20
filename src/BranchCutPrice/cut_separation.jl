@@ -39,6 +39,16 @@ it in the CG context.
 """
 function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     ws = space.ws
+    # The cut row and the dual bound only know the subproblem variables:
+    # dropping a term would make the cut invalid.
+    for (orig_var, coefficient) in cut.coefficients
+        if !iszero(coefficient) && isnothing(mapped_subproblem_var(bp_decomp(ws), orig_var))
+            throw(ArgumentError(
+                "A cut contains $orig_var, which is not a subproblem variable. " *
+                "Cuts on pure master variables are not supported."
+            ))
+        end
+    end
     saf = _build_cut_saf(
         bp_decomp(ws), bp_pool(ws), space.backend, cut
     )

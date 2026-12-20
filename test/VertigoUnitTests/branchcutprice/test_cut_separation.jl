@@ -2,7 +2,7 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.BranchCutPrice: _separate_and_add_cuts!
+using Vertigo.BranchCutPrice: _separate_and_add_cuts!, _add_robust_cut!
 
 function test_cut_separation_after_column_insertion()
     @testset "[cut_separation] separates after a column is added to the master" begin
@@ -32,6 +32,28 @@ function test_cut_separation_after_column_insertion()
     end
 end
 
+function test_cut_separation_pure_master_variable()
+    @testset "[cut_separation] a cut on a pure master variable is rejected" begin
+        model = Model(HiGHS.Optimizer)
+        set_silent(model)
+        @variable(model, x[k in 1:1], Bin)
+        @variable(model, w, Bin)
+        @constraint(model, cover, 3 * x[1] + 2 * w >= 2)
+        @objective(model, Min, 3 * x[1] + 2.5 * w)
+        decomp, _ = @dantzig_wolfe model begin
+            x[k] => subproblem(k)
+            w => master()
+            cover => master()
+        end
+        space = BranchCutPriceWorkspace(decomp, BranchCutPriceConfig())
+        cut = SeparatedCut{VariableRef}(
+            Dict(x[1] => 1.0, w => 1.0), MOI.GreaterThan(1.0)
+        )
+        @test_throws ["A cut contains w", "not supported"] _add_robust_cut!(space, cut)
+    end
+end
+
 function test_cut_separation()
     test_cut_separation_after_column_insertion()
+    test_cut_separation_pure_master_variable()
 end
