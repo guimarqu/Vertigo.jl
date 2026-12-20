@@ -10,9 +10,9 @@ using Vertigo.Branching: SBProbeResult, SBCandidateResult,
     bp_ip_incumbent, bp_ip_primal_bound, run_sb_probe,
     MultiPhaseStrongBranching, CGProbePhase, select_branching_variable,
     BranchingResult, branching_ok,
-    DefaultBranchingContext
-using Vertigo.ColGen: max_cg_iterations
-using Vertigo.Reformulation: get_primal_solution
+    DefaultBranchingContext, LPProbePhase, probe_candidate, solve_master_lp_only!
+using Vertigo.ColGen: max_cg_iterations, _insert_column!, PricingPrimalSolution
+using Vertigo.Reformulation: get_primal_solution, subproblem_variables, _SpSolution
 
 function test_sb_score_both_feasible()
     @testset "[sb_score] both children feasible" begin
@@ -235,36 +235,46 @@ function test_multi_phase_sb_selects_variable()
     end
 end
 
-# Machine 2 takes tasks 3 and 4 or task 3 alone, the only sets that leave a load
-# of 9 or less on machine 1. The costs are 35 + 28 + 39 + 15 = 117 and 137
-# thousands. The LP probes meet a variable with both branches infeasible in the
-# restricted master, which lacks the columns of these solutions.
+# Two machines that take at most 2 of 3 tasks, with the columns {1, 2} and {3} for
+# machine 1, {1, 3} and {2} for machine 2. Covering each task once, with at most one
+# column per machine, leaves a single solution: 1/2 of each column. Every branch is
+# then infeasible in the restricted master, but not in the problem: {1, 2} and {3}
+# on different machines is a solution.
+function _space_with_missing_columns()
+    inst = GAPInstance(2, 3, [1.0 2 3; 4 5 6], ones(2, 3), [2.0, 2.0])
+    space = BranchCutPriceWorkspace(build_gap_decomp(inst), BranchCutPriceConfig())
+    for (k, tasks) in [(1, [1, 2]), (1, [3]), (2, [1, 3]), (2, [2])]
+        sp_id = PricingSubproblemId(k)
+        z = sort(collect(subproblem_variables(bp_decomp(space.ws), sp_id)); by=v -> v.value)
+        sol = _SpSolution(sp_id, 0.0, [(z[t], 1.0) for t in tasks])
+        _insert_column!(space.ws, Phase2(), PricingPrimalSolution(sp_id, sol))
+    end
+    return space
+end
+
 function test_multi_phase_sb_missing_columns()
     @testset "[strong_branching] missing columns do not prove infeasibility" begin
-        cost = [35000 28000 15000 35000; 18000 35000 39000 15000]
-        weight = [1 3 6 4; 5 5 3 4]
-        capacity = [9, 7]
-        model = Model(HiGHS.Optimizer)
-        set_silent(model)
-        @variable(model, x[k in 1:2, t in 1:4], Bin)
-        @constraint(model, assign[t in 1:4], sum(x[k, t] for k in 1:2) == 1)
-        @constraint(
-            model, knapsack[k in 1:2],
-            sum(weight[k, t] * x[k, t] for t in 1:4) <= capacity[k]
-        )
-        @objective(model, Min, sum(cost .* x))
-        decomp, _ = @dantzig_wolfe model begin
-            x[k, _] => subproblem(k)
-            assign[_] => master()
-            knapsack[k] => subproblem(k)
+        space = _space_with_missing_columns()
+        parent_lp, _ = solve_master_lp_only!(space.backend)
+        # Half the cost of each column: (3 + 3 + 10 + 5) / 2.
+        @test parent_lp ≈ 10.5 atol=1e-6
+        primal = get_primal_solution(space.backend)
+        candidates = find_fractional_variables(space.ws, primal; tol=1e-6)
+        @test length(candidates) == 6
+
+        # The situation under test: both branches of every candidate are infeasible.
+        for candidate in candidates
+            result = probe_candidate(
+                DefaultBranchingContext(), LPProbePhase(), space, candidate, parent_lp
+            )
+            @test result.left.is_infeasible
+            @test result.right.is_infeasible
         end
-        config = BranchCutPriceConfig(
-            branching_strategy=Vertigo.MultiPhaseStrongBranching(),
-            rmp_heuristic=false
-        )
-        output = run_branch_and_price(BranchCutPriceWorkspace(decomp, config))
-        @test output.status == Vertigo.OPTIMAL
-        @test output.incumbent.obj_value ≈ 117000 rtol=1e-6
+
+        node = (; user_data=(; cg_output=(; master_lp_obj=parent_lp)))
+        strategy = MultiPhaseStrongBranching(phases=[LPProbePhase()])
+        result = select_branching_variable(strategy, space, node, primal)
+        @test result.status == branching_ok
     end
 end
 
