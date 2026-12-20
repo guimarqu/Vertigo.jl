@@ -58,6 +58,7 @@ branch-cut-and-price with a `BranchCutPriceConfig`.
 | `max_cg_iterations`, `time_limit` | stop conditions of the [phases](algorithms/column_generation.md#Phase-0) |
 | `smoothing_alpha`, `max_misprice_iterations` | [Dual smoothing](@ref) |
 | `subgradient_iterations` | [Subgradient warm start](@ref) |
+| `integer_objective` | [Integer objective](@ref) |
 | `silent` | [the iteration log](algorithms/column_generation.md#The-log) |
 
 ```@docs

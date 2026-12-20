@@ -89,6 +89,7 @@ A decomposition serves a single workspace: an `ArgumentError` is thrown if
 """
 function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
     inner = ColGen.ColGenWorkspace(decomp, config.colgen)
+    ColGen.deduce_integer_objective!(inner, config.colgen)
     cg_ws = config.cg_log_level > 0 ?
         ColGen.ColGenLoggerWorkspace(inner; log_level=config.cg_log_level) :
         inner
@@ -230,8 +231,11 @@ function _recompute_global_dual_bound!(space::BranchCutPriceWorkspace)
         end
         return
     end
-    space.best_dual_bound = is_minimization(space.ws) ?
-        minimum(bounds) : maximum(bounds)
+    # The nodes keep their raw bounds: the cut loop and the branching compare
+    # them with master LP values.
+    space.best_dual_bound = ColGen.tightest_bound(
+        space.ws, is_minimization(space.ws) ? minimum(bounds) : maximum(bounds)
+    )
     return
 end
 

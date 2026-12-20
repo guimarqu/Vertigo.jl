@@ -152,6 +152,7 @@ mutable struct ColGenWorkspace{D<:AbstractDecomposition}
     max_misprice_iterations::Int
     subgradient_iterations::Int
     subgradient::SubgradientState
+    integer_objective::Bool # every integer solution has an integer objective
     time_limit::Float64     # seconds allowed to one run
     run_start::Float64      # `time()` at the start of the current run
     deadline::Float64       # absolute `time()` that no run may pass
@@ -200,7 +201,7 @@ function ColGenWorkspace(
         config.smoothing_alpha, config.max_cg_iterations,
         config.max_misprice_iterations,
         config.subgradient_iterations, SubgradientState(),
-        config.time_limit, time(), Inf
+        config.integer_objective === true, config.time_limit, time(), Inf
     )
 end
 
@@ -276,13 +277,83 @@ end
 
 get_reform(ws::ColGenWorkspace) = ws
 
+"""
+    has_integer_objective(decomp) -> Bool
+
+Return whether the costs prove that every integer solution has an integer
+objective value: the constant and all the costs are integers, and only integer
+variables have a cost. `false` proves nothing.
+"""
+function has_integer_objective(decomp)
+    constant = MOI.get(
+        master_model(decomp),
+        MOI.ObjectiveFunction{MOI.ScalarAffineFunction{Float64}}()
+    ).constant
+    return isinteger(constant) &&
+        all(subproblem_ids(decomp)) do sp_id
+            isinteger(subproblem_fixed_cost(decomp, sp_id)) &&
+                all(subproblem_variables(decomp, sp_id)) do sp_var
+                    cost = original_cost(decomp, sp_id, sp_var)
+                    iszero(cost) || (isinteger(cost) &&
+                        subproblem_variable_is_integer(decomp, sp_id, sp_var))
+                end
+        end &&
+        all(pure_master_variables(decomp)) do variable
+            cost = pure_master_cost(decomp, variable)
+            iszero(cost) ||
+                (isinteger(cost) && pure_master_is_integer(decomp, variable))
+        end
+end
+
+"""
+    deduce_integer_objective!(ws, config)
+
+Let the workspace round its bounds if the costs allow it, when `config` does not
+say. For branch-and-price: a caller of column generation alone may want the value
+of the master LP, which rounding does not reach.
+"""
+function deduce_integer_objective!(ws::ColGenWorkspace, config::ColGenConfig)
+    if isnothing(config.integer_objective)
+        ws.integer_objective = has_integer_objective(ws.decomp)
+    end
+    return
+end
+
+"""
+    tightest_bound(ws, bound) -> Float64
+
+Return the best objective value an integer solution can have under the dual
+bound `bound`: the next integer with `integer_objective`, `bound` otherwise.
+"""
+function tightest_bound(ws::ColGenWorkspace, bound)
+    if !ws.integer_objective || !isfinite(bound)
+        return bound
+    end
+    tol = clamp(INTEGER_OBJECTIVE_RTOL * abs(bound), INTEGER_OBJECTIVE_TOL, 0.5)
+    return is_minimization(ws) ? ceil(bound - tol) : floor(bound + tol)
+end
+
+# Throw if an integer solution disproves `integer_objective`.
+function check_integer_objective(ws::ColGenWorkspace, solution::MasterIpPrimalSol)
+    value = solution.obj_value
+    tol = max(INTEGER_OBJECTIVE_CHECK_TOL, INTEGRALITY_TOL * abs(value))
+    if ws.integer_objective && abs(value - round(value)) > tol
+        throw(ArgumentError(
+            "integer_objective is true, or deduced from the costs, but an " *
+            "integer solution has the objective value $value. Is a continuous " *
+            "variable declared integer? If not, set integer_objective = false."
+        ))
+    end
+    return nothing
+end
+
 function _dual_bound_dominated(ws, dual_bound, ip_bound)
     isnothing(ip_bound) && return false
     isnothing(dual_bound) && return false
     if is_minimization(ws)
-        return dual_bound >= ip_bound - RC_IMPROVING_TOL
+        return tightest_bound(ws, dual_bound) >= ip_bound - RC_IMPROVING_TOL
     else
-        return dual_bound <= ip_bound + RC_IMPROVING_TOL
+        return tightest_bound(ws, dual_bound) <= ip_bound + RC_IMPROVING_TOL
     end
 end
 
@@ -529,34 +600,61 @@ end
 
 colgen_iteration_output_type(::ColGenWorkspace) = ColGenIterationOutput
 
+function _is_lp_gap_closed(output::ColGenIterationOutput, dual_bound)
+    return !isnothing(output.master_lp_obj) && !isnothing(dual_bound) &&
+        abs(output.master_lp_obj - dual_bound) < LP_GAP_TOL
+end
+
+# Whether the bounds prove that more columns are useless. In Phase 1, the
+# objective is the sum of the artificial variables: it has nothing to round.
+_do_bounds_meet(::ColGenWorkspace, ::Phase1, output, dual_bound) =
+    _is_lp_gap_closed(output, dual_bound)
+
+function _do_bounds_meet(
+    ws::ColGenWorkspace, ::Union{Phase0,Phase2}, output, dual_bound
+)
+    if _is_lp_gap_closed(output, dual_bound)
+        return true
+    end
+    primal_sol = output.master_lp_primal_sol
+    if !ws.integer_objective || isnothing(primal_sol) || isnothing(dual_bound)
+        return false
+    end
+    rounded_gap = tightest_bound(ws, output.master_lp_obj) -
+        tightest_bound(ws, dual_bound)
+    has_rounded_gap = is_minimization(ws) ? rounded_gap > 0 : rounded_gap < 0
+    # The cost of an artificial variable is arbitrary: while one is used, the
+    # master LP value is not an upper bound on anything.
+    return !has_rounded_gap && !_has_artificial_vars_in_solution(
+        ws, primal_sol; tol=RC_IMPROVING_TOL
+    )
+end
+
 stop_colgen_phase(::ColGenWorkspace, _, ::Nothing, _, _, _) = false
 
 function stop_colgen_phase(
     ws::ColGenWorkspace,
-    ::Union{Phase0,Phase2},
+    phase::Union{Phase0,Phase2},
     colgen_iter_output::ColGenIterationOutput,
     incumbent_dual_bound,
     ip_primal_sol,
     iteration
 )
-    master_lp_obj = colgen_iter_output.master_lp_obj
     no_column_added = colgen_iter_output.nb_columns_added == 0
     iteration_limit = iteration > max_cg_iterations(ws)
-    lp_gap_closed = (
-        !isnothing(master_lp_obj) &&
-        !isnothing(incumbent_dual_bound) &&
-        abs(master_lp_obj - incumbent_dual_bound) < LP_GAP_TOL
+    bounds_meet = _do_bounds_meet(
+        ws, phase, colgen_iter_output, incumbent_dual_bound
     )
     ip_pruned = _dual_bound_dominated(
         ws, incumbent_dual_bound, ws.ip_primal_bound
     )
     return iteration_limit || no_column_added ||
-           lp_gap_closed || ip_pruned || time_limit_reached(ws)
+           bounds_meet || ip_pruned || time_limit_reached(ws)
 end
 
 function stop_colgen_phase(
     ws::ColGenWorkspace,
-    ::Phase1,
+    phase::Phase1,
     colgen_iter_output::ColGenIterationOutput,
     incumbent_dual_bound,
     ip_primal_sol,
@@ -564,14 +662,11 @@ function stop_colgen_phase(
 )
     # Phase1 has no iteration limit — feasibility must reach true convergence,
     # unless the time runs out.
-    master_lp_obj = colgen_iter_output.master_lp_obj
     no_column_added = colgen_iter_output.nb_columns_added == 0
-    lp_gap_closed = (
-        !isnothing(master_lp_obj) &&
-        !isnothing(incumbent_dual_bound) &&
-        abs(master_lp_obj - incumbent_dual_bound) < LP_GAP_TOL
+    bounds_meet = _do_bounds_meet(
+        ws, phase, colgen_iter_output, incumbent_dual_bound
     )
-    return no_column_added || lp_gap_closed || time_limit_reached(ws)
+    return no_column_added || bounds_meet || time_limit_reached(ws)
 end
 
 function new_iteration_output(
@@ -642,12 +737,9 @@ function new_phase_output(
     inc_dual_bound
 )
     mlp = colgen_iter_output.master_lp_obj
-    lp_gap_closed = (
-        !isnothing(mlp) && !isnothing(inc_dual_bound) &&
-        abs(mlp - inc_dual_bound) < LP_GAP_TOL
-    )
+    bounds_meet = _do_bounds_meet(ws, phase, colgen_iter_output, inc_dual_bound)
     subprob_inf = colgen_iter_output.subproblem_infeasible
-    converged   = lp_gap_closed || (colgen_iter_output.nb_columns_added == 0 && !subprob_inf)
+    converged   = bounds_meet || (colgen_iter_output.nb_columns_added == 0 && !subprob_inf)
     # Read the stored solution, not the master: columns may have been added since
     # the last solve, and some solvers then drop their results. Without a stored
     # solution, the master LP was infeasible and no column was added.
