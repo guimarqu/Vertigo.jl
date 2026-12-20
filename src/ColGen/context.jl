@@ -794,6 +794,67 @@ struct ColGenOutput
     incumbent_dual_bound::Union{Nothing,Float64}
     ip_incumbent::Union{Nothing,MasterIpPrimalSol}
     master_lp_primal_sol::Union{Nothing,MasterPrimalSolution}
+    is_minimization::Bool
+end
+
+# ── Interface of an algorithm output ─────────────────────────────────────────
+# Branch-and-price adds its methods next to `BPOutput`.
+
+"""
+    best_integer_solution(output) -> Union{Nothing,MasterIpPrimalSol}
+
+Return the best integer solution an algorithm found, or `nothing`.
+"""
+best_integer_solution(output::ColGenOutput) = output.ip_incumbent
+
+"""
+    best_dual_bound(output) -> Float64
+
+Return the best dual bound an algorithm proved. Without one, it is the infinite
+bound that says nothing: `-Inf` in minimization, `Inf` in maximization.
+"""
+function best_dual_bound(output::ColGenOutput)
+    if isnothing(output.incumbent_dual_bound)
+        return _inf(output.is_minimization)
+    end
+    return output.incumbent_dual_bound
+end
+
+"""
+    explored_node_count(output) -> Int
+
+Return the number of branch-and-price nodes evaluated: 0 for column generation
+alone.
+"""
+explored_node_count(::ColGenOutput) = 0
+
+"""
+    moi_termination_status(output) -> MOI.TerminationStatusCode
+
+Return why an algorithm ended, as a statement on the model, not on its master
+LP: `MOI.OPTIMAL` means that the best integer solution is proved optimal.
+
+Column generation that ends with the status `optimal` has only solved the master
+LP. It is `MOI.OPTIMAL` if an integer solution reaches the dual bound, and
+`MOI.OTHER_LIMIT` otherwise.
+"""
+function moi_termination_status(output::ColGenOutput)
+    solution = best_integer_solution(output)
+    # Column generation stops within this distance of the bound.
+    if !isnothing(solution) &&
+            abs(solution.obj_value - best_dual_bound(output)) < LP_GAP_TOL
+        return MOI.OPTIMAL
+    end
+    status = output.status
+    if status == master_infeasible || status == subproblem_infeasible
+        return MOI.INFEASIBLE
+    elseif status == iteration_limit
+        return MOI.ITERATION_LIMIT
+    elseif status == time_limit
+        return MOI.TIME_LIMIT
+    end
+    # The master LP is solved, the model is not.
+    return MOI.OTHER_LIMIT
 end
 
 """
@@ -815,18 +876,19 @@ function new_output(
     ::Type{ColGenOutput}, ws::ColGenWorkspace, p::ColGenPhaseOutput
 )
     ip = ws.ip_incumbent
+    is_min = is_minimization(ws)
     if p.subproblem_infeasible
         return ColGenOutput(
-            subproblem_infeasible, nothing, nothing, ip, nothing
+            subproblem_infeasible, nothing, nothing, ip, nothing, is_min
         )
     elseif p.has_artificial_vars && p.colgen_converged
         return ColGenOutput(
-            master_infeasible, nothing, nothing, ip, nothing
+            master_infeasible, nothing, nothing, ip, nothing, is_min
         )
     elseif p.ip_pruned
         return ColGenOutput(
             ip_pruned, p.master_lp_obj,
-            p.incumbent_dual_bound, ip, p.master_lp_primal_sol
+            p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     elseif p.colgen_converged
         # The last master LP was infeasible although artificial variables
@@ -836,17 +898,17 @@ function new_output(
         end
         return ColGenOutput(
             optimal, p.master_lp_obj,
-            p.incumbent_dual_bound, ip, p.master_lp_primal_sol
+            p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     elseif time_limit_reached(ws)
         return ColGenOutput(
             time_limit, p.master_lp_obj,
-            p.incumbent_dual_bound, ip, p.master_lp_primal_sol
+            p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     else
         return ColGenOutput(
             iteration_limit, p.master_lp_obj,
-            p.incumbent_dual_bound, ip, p.master_lp_primal_sol
+            p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     end
 end

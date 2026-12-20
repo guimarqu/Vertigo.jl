@@ -110,9 +110,21 @@ the [branching strategy](../algorithms/branching.md).
 
 ### The MOI optimizer
 
-`Vertigo.Optimizer` owns a branch-cut-and-price workspace and translates its
-result to your variables. JuMP hands it the original model at `optimize!`; it
-copies nothing, since the decomposition already holds the data.
+`Vertigo.Optimizer` owns the workspace of a branch-cut-and-price or of a column
+generation, and translates its result to your variables. JuMP hands it the
+original model at `optimize!`; it copies nothing, since the decomposition
+already holds the data.
+
+It reads the output of both algorithms through the same functions of
+`Vertigo.ColGen`, so it does not depend on the fields of either. They are not
+exported:
+
+| Function | Result |
+|:---|:---|
+| `best_integer_solution(output)` | the best integer solution, or `nothing` |
+| `best_dual_bound(output)` | the best dual bound, infinite if there is none |
+| `explored_node_count(output)` | the number of nodes, 0 for column generation alone |
+| `moi_termination_status(output)` | the status of the model, as MOI defines it |
 
 **Invariant:** the decomposition and the original model describe the same
 problem. `@dantzig_wolfe` records a fingerprint of the model, and `optimize!`
