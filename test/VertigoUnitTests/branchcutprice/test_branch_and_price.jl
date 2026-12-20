@@ -334,6 +334,36 @@ function test_branch_and_price()
         @test space.best_dual_bound ≈ 150.0 atol = 1e-10
     end
 
+    @testset "[branch_and_price] the global dual bound never passes the incumbent" begin
+        space, _ = root_with_bound(155.0)
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(150.0))
+        Vertigo.BranchCutPrice._recompute_global_dual_bound!(space)
+        output = TreeSearch.output(space)
+        # The node left cannot improve on 150: the incumbent is optimal.
+        @test output.status == Vertigo.OPTIMAL
+        @test output.best_dual_bound ≈ 150.0 atol = 1e-10
+    end
+
+    @testset "[branch_and_price] a node pruned by a heuristic solution is not branched" begin
+        # Machine 1 does tasks 2 and 3, machine 2 the others: 12 + 11 = 23,
+        # the optimum. The root bound 22.5 rounds up to 23.
+        optimal = Dict(
+            (1, 2) => 1.0, (1, 3) => 1.0,
+            (2, 1) => 1.0, (2, 4) => 1.0, (2, 5) => 1.0
+        )
+        space = BranchCutPriceWorkspace(
+            build_gap_decomp(fractional_root_gap_instance()),
+            BranchCutPriceConfig(
+                primal_heuristic = _ -> optimal, rmp_heuristic = false
+            )
+        )
+        output = run_branch_and_price(space)
+        @test output.status == Vertigo.OPTIMAL
+        @test output.incumbent.obj_value ≈ 23.0 atol = 1e-6
+        @test output.nodes_explored == 1
+        @test isempty(space.open_node_bounds)
+    end
+
     @testset "[branch_and_price] the dot node label shows the node bound" begin
         io = IOBuffer()
         Vertigo.BranchCutPrice._write_dot_node(
