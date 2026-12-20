@@ -466,6 +466,9 @@ function _rows_with_artificial_vars(ws::ColGenWorkspace, phase::Phase0)
     for bc in ws.branching_constraints
         push!(rows, (bc.constraint_index, cost))
     end
+    for cut in ws.robust_cuts
+        push!(rows, (cut.constraint_index, cost))
+    end
     for (_sp_id, row) in convexity_ub_pairs(ws.decomp)
         push!(rows, (row, convexity_cost))
     end
