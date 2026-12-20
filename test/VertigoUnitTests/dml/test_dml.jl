@@ -169,6 +169,21 @@ function test_dml_pure_master_missing_bounds()
     end
 end
 
+# The master LP drops the integrality of `y`, so its bounds alone keep it in
+# [0, 1].
+function test_dml_binary_pure_master_bounds()
+    @testset "[dml] wider bounds of a binary master variable are tightened" begin
+        decomp = build_pure_master_y_decomp(
+            y -> (set_binary(y); set_lower_bound(y, -3); set_upper_bound(y, 5))
+        )
+        master = master_model(decomp)
+        id = only(pure_master_variables(decomp)).id
+        lb, ub = MOI.Utilities.get_bounds(master, Float64, id)
+        @test lb ≈ 0.0 atol=1e-10
+        @test ub ≈ 1.0 atol=1e-10
+    end
+end
+
 function test_dml_solver_parameters()
     @testset "[dml] models are silent and take parameters after decomposition" begin
         silent(m) = MOI.get(m, MOI.Silent())
@@ -526,6 +541,7 @@ function test_dml()
     test_dml_containers_real_indices()
     test_dml_pure_master_variables()
     test_dml_pure_master_missing_bounds()
+    test_dml_binary_pure_master_bounds()
     test_dml_solver_parameters()
     test_dml_subproblem_constraint_foreign_variable()
     test_dml_unassigned_constraints()
