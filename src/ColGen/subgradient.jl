@@ -214,7 +214,7 @@ function new_phase_output(
     # the ones that solve the master LP.
     return ColGenPhaseOutput(
         nothing, incumbent_dual_bound, 1, false, false,
-        output.subproblem_infeasible, pruned, nothing
+        output.subproblem_infeasible, pruned, nothing, false
     )
 end
 

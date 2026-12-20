@@ -202,6 +202,8 @@ function _print_cg_footer(
         println("[STATUS] Node pruned by bound.")
     elseif output.status == time_limit
         println("[STATUS] Time limit reached.")
+    elseif output.status == master_unbounded
+        println("[STATUS] Unbounded master problem.")
     else
         println("[STATUS] Iteration limit reached.")
     end

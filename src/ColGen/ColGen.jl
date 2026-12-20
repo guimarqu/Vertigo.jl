@@ -56,7 +56,7 @@ include("logger.jl")
 # Context and solver entry point
 export ColGenConfig, ColGenWorkspace, ColGenLoggerWorkspace
 export run_col_gen, run_column_generation, ColGenOutput
-export ColGenStatus, optimal, master_infeasible, subproblem_infeasible, iteration_limit, ip_pruned, time_limit
+export ColGenStatus, optimal, master_infeasible, subproblem_infeasible, iteration_limit, ip_pruned, time_limit, master_unbounded
 export CGPhase, SubgradientPhase, Phase0, Phase1, Phase2
 export WentgesSmoothing, NoStabilization
 
