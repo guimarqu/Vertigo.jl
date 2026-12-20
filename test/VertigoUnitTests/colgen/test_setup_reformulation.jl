@@ -374,6 +374,28 @@ function _add_test_branching_row!(ws)
     return ci
 end
 
+function test_setup_reformulation_phase0_cut()
+    @testset "[setup_reformulation] phase 0 gives a cut an artificial variable" begin
+        ws, _ = build_phase_test_context()
+        model = master_model(ws.decomp)
+        # A cut on a variable that no column of the pool covers: 0 >= 1.
+        ci = MOI.add_constraint(
+            model,
+            MOI.ScalarAffineFunction(MOI.ScalarAffineTerm{Float64}[], 0.0),
+            MOI.GreaterThan(1.0)
+        )
+        push!(ws.robust_cuts,
+            Vertigo.ColGen.ActiveRobustCut(TaggedCI(ci), Dict{Int,Float64}())
+        )
+
+        Vertigo.ColGen.setup_reformulation!(ws, Phase0())
+
+        @test haskey(ws.geq_art_vars, TaggedCI(ci))
+        MOI.optimize!(model)
+        @test MOI.get(model, MOI.TerminationStatus()) == MOI.OPTIMAL
+    end
+end
+
 function test_setup_reformulation_phase0_keeps_artificial_vars()
     setup! = Vertigo.ColGen.setup_reformulation!
     # The master has 4 artificial variables: 2 for c1, one for each of c2, c3.
@@ -454,4 +476,5 @@ function test_setup_reformulation()
     test_teardown_reformulation_phase1_restores_new_column_cost()
     test_setup_reformulation_phase2_removes_art_vars()
     test_setup_reformulation_full_sequence()
+    test_setup_reformulation_phase0_cut()
 end
