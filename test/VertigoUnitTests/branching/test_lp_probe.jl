@@ -43,7 +43,7 @@ end
 
 function test_lp_probe_candidate_both_directions()
     @testset "[probe_candidate] LP probe leaves the master solvable" begin
-        inst = random_gap_instance(2, 5; seed=10)
+        inst = fractional_root_gap_instance()
         space = BranchCutPriceWorkspace(
             build_gap_decomp(inst), BranchCutPriceConfig(node_limit=1)
         )

@@ -201,7 +201,7 @@ function test_multi_phase_sb_e2e_2_machines_5_tasks()
             )
         )
         output = run_branch_and_price(bcp_ws)
-        @test output.status == :optimal
+        @test output.status == Vertigo.OPTIMAL
         # Brute force over the 2^5 machine assignments of this instance.
         @test output.incumbent.obj_value ≈ 49.0 atol=1e-6
     end
