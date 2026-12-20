@@ -62,3 +62,40 @@ function test_bp_gap_a_instances()
         end
     end
 end
+
+# On both instances a beam of width 1 evaluates the root and one child, and
+# drops the other child. Both optima are 24, from enumerating the 2^4
+# assignments.
+function test_bp_beam_search_incomplete()
+    for (name, inst, root_bound, has_incumbent) in [
+        (
+            "with an incumbent",
+            GAPInstance(
+                2, 4, [7.0 1 3 9; 3 9 1 5], [2.0 6 2 1; 6 4 5 4], [6.0, 10.0]
+            ),
+            19.0, true
+        ),
+        (
+            "without an incumbent",
+            GAPInstance(
+                2, 4, [3.0 6 5 9; 7 8 2 3], [6.0 2 4 3; 1 2 1 6], [8.0, 6.0]
+            ),
+            21.5, false
+        ),
+    ]
+        @testset "[bp] beam search that drops a node, $name" begin
+            strategy = Vertigo.TreeSearch.BeamSearchStrategy(
+                Vertigo.TreeSearch.DualBoundBestFirstStrategy(), 1
+            )
+            config = BranchCutPriceConfig(; strategy, rmp_heuristic = false)
+            output = run_branch_and_price(
+                BranchCutPriceWorkspace(build_gap_decomp(inst), config)
+            )
+            @test output.status == Vertigo.SEARCH_INCOMPLETE
+            @test Vertigo.ColGen.moi_termination_status(output) == MOI.OTHER_LIMIT
+            @test !isnothing(output.incumbent) == has_incumbent
+            @test output.root_lp_value ≈ root_bound atol = 1e-4
+            @test output.best_dual_bound <= 24.0 + 1e-6
+        end
+    end
+end

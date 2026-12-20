@@ -210,7 +210,7 @@ function TreeSearch.output(space::BranchCutPriceWorkspace)
     elseif isnothing(space.incumbent) && isempty(space.open_node_bounds)
         INFEASIBLE
     else
-        _stop_status(space)
+        SEARCH_INCOMPLETE
     end
     return BPOutput(
         status, space.incumbent,
