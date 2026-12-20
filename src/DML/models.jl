@@ -38,11 +38,19 @@ function _original_var_info(original_model, var_name, index)
     has_ub = JuMP.has_upper_bound(original_var)
     has_lb = JuMP.has_lower_bound(original_var)
     is_fixed = JuMP.is_fixed(original_var)
+    lb = has_lb ? JuMP.lower_bound(original_var) : -Inf
+    ub = has_ub ? JuMP.upper_bound(original_var) : Inf
+    # Column generation relaxes the master: the bounds of a binary variable must
+    # then hold its domain.
+    if JuMP.is_binary(original_var)
+        lb = max(lb, 0.0)
+        ub = min(ub, 1.0)
+    end
     return JuMP.VariableInfo(
         has_lb,
-        has_lb ? JuMP.lower_bound(original_var) : -Inf,
+        lb,
         has_ub,
-        has_ub ? JuMP.upper_bound(original_var) : Inf,
+        ub,
         is_fixed,
         is_fixed ? JuMP.fix_value(original_var) : nothing,
         JuMP.has_start_value(original_var),
