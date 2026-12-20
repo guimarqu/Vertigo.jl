@@ -100,8 +100,10 @@ A node is closed, and no child is created, when:
 - column generation met an integer solution that improves the incumbent and
   closes the gap of the node
 
-A node whose column generation hit the time limit stays open, with its bound,
-and the search stops.
+When the `time_limit` of the search is reached during column generation, the
+node stays open, with its bound, and the search stops. The limits of one column
+generation run, set in [`ColGenConfig`](@ref), do not close a node either: see
+[When nothing can be branched on](@ref).
 
 ## Primal heuristics at the node
 
@@ -131,7 +133,7 @@ and `value` for the incumbent, `objective_bound` for the best dual bound,
 | `INFEASIBLE` | the tree is explored, and no integer solution exists |
 | `NODE_LIMIT` | `node_limit` nodes evaluated first |
 | `TIME_LIMIT` | `time_limit` reached first |
-| `OTHER_LIMIT` | `raw_status` is `BRANCHING_INCOMPLETE`: nodes were left that could not be branched on (the original variables are integral, but the columns are fractional or column generation hit `max_cg_iterations`) |
+| `OTHER_LIMIT` | `raw_status` is `BRANCHING_INCOMPLETE`: nodes were left that could not be branched on (their columns are fractional although the original variables are integral) |
 
 Without JuMP, `run_branch_and_price` returns a `BPOutput`, which also holds the
 master LP value at the root after the cut rounds. Its status values are not

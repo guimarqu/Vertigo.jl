@@ -262,16 +262,12 @@ function TreeSearch.branch!(space::BranchCutPriceWorkspace, node)
         space.branching_strategy, space, node, primal_values
     )
     if result.status == all_integral
-        cg_output = node.user_data.cg_output
-        # At the iteration limit, better columns may be missing: an integral
-        # master solution is then not proved optimal for the node.
-        is_node_solved = cg_output.status == ColGen.optimal &&
-            ColGen.is_master_integral(cg_output.master_lp_primal_sol, space.ws)
-        if !is_node_solved
-            # The projection is integral, so no branching rule applies yet,
-            # and the node bound is not closed.
+        master_sol = node.user_data.cg_output.master_lp_primal_sol
+        if !ColGen.is_master_integral(master_sol, space.ws)
+            # The projection is integral but the columns are not: no
+            # branching rule applies yet, and the node bound is not closed.
             space.unbranchable_node_bounds[node.id] = node.dual_bound
-            _run_rmp_heuristic_at_unbranchable_node!(space, cg_output)
+            _run_rmp_heuristic_at_unbranchable_node!(space, node.user_data.cg_output)
         end
     end
     if result.status == all_integral || result.status == node_infeasible

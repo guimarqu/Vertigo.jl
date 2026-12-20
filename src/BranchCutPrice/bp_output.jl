@@ -12,10 +12,10 @@ Why a branch-and-price run ended.
 - `NODE_LIMIT`: the node limit was reached first.
 - `TIME_LIMIT`: the time limit was reached first.
 - `BRANCHING_INCOMPLETE`: the search ended with nodes it could not branch:
-  their projection onto the original variables is integral, but their
-  columns are not or column generation hit its iteration limit, and their
-  bound is neither closed nor pruned by the incumbent. `best_dual_bound`
-  covers them. A node or time limit takes precedence over it.
+  their projection onto the original variables is integral but their
+  columns are not, and their bound is neither closed nor pruned by the
+  incumbent. `best_dual_bound` covers them. A node or time limit takes
+  precedence over it.
 """
 @enum BPStatus begin
     OPTIMAL
