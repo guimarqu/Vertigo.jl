@@ -70,12 +70,11 @@ end
 function _set_improving_incumbent!(space::BranchCutPriceWorkspace, sol)
     ColGen.check_integer_objective(space.ws, sol)
     space.incumbent = sol
-    # An unbranchable node is never popped again, so the new incumbent is
-    # the only thing that can prune it.
-    filter!(
-        node_bound -> !_should_prune(space, node_bound.second),
-        space.unbranchable_node_bounds
-    )
+    # Neither an unbranchable node nor a node dropped by the beam search is
+    # popped again, so the new incumbent is the only thing that can prune it.
+    for bounds in (space.open_node_bounds, space.unbranchable_node_bounds)
+        filter!(node_bound -> !_should_prune(space, node_bound.second), bounds)
+    end
     return
 end
 
@@ -206,6 +205,11 @@ function TreeSearch.evaluate!(
     # Restricted master IP heuristic
     if _is_rmp_heuristic_due(space, time()) && !_time_is_up(space)
         _run_rmp_heuristic!(space, cg_output)
+    end
+
+    # A heuristic may have found an incumbent that prunes this node.
+    if _should_prune(space, node.dual_bound)
+        return TreeSearch.CUTOFF
     end
 
     return TreeSearch.BRANCH
