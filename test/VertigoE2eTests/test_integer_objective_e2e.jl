@@ -51,7 +51,7 @@ end
 # of the maximization, with the opposite costs, is -23.
 function test_integer_objective_branch_and_price()
     for (sense, scale) in [(MOI.MIN_SENSE, 1.0), (MOI.MAX_SENSE, -1.0)],
-            integer_objective in (false, true)
+            integer_objective in (nothing, false, true)
         @testset "[integer_objective] branch-and-price, $sense, $integer_objective" begin
             output = run_branch_and_price(BranchCutPriceWorkspace(
                 _decompose_fractional_master(; sense, scale),
@@ -69,9 +69,11 @@ function test_integer_objective_branch_and_price()
             BranchCutPriceConfig(colgen = ColGenConfig(; integer_objective), node_limit = 1)
         ))
         @test run(false).status == Vertigo.NODE_LIMIT
-        output = run(true)
-        @test output.status == Vertigo.OPTIMAL
-        @test output.incumbent.obj_value ≈ 23.0 atol = 1e-6
+        # The costs are integers: Vertigo deduces it.
+        for output in (run(true), run(nothing))
+            @test output.status == Vertigo.OPTIMAL
+            @test output.incumbent.obj_value ≈ 23.0 atol = 1e-6
+        end
     end
     @testset "[integer_objective] a wrong statement throws" begin
         # Half the costs: the optimum is 11.5.

@@ -89,6 +89,7 @@ A decomposition serves a single workspace: an `ArgumentError` is thrown if
 """
 function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
     inner = ColGen.ColGenWorkspace(decomp, config.colgen)
+    ColGen.deduce_integer_objective!(inner, config.colgen)
     cg_ws = config.cg_log_level > 0 ?
         ColGen.ColGenLoggerWorkspace(inner; log_level=config.cg_log_level) :
         inner

@@ -201,7 +201,7 @@ function ColGenWorkspace(
         config.smoothing_alpha, config.max_cg_iterations,
         config.max_misprice_iterations,
         config.subgradient_iterations, SubgradientState(),
-        config.integer_objective, config.time_limit, time(), Inf
+        config.integer_objective === true, config.time_limit, time(), Inf
     )
 end
 
@@ -278,29 +278,70 @@ end
 get_reform(ws::ColGenWorkspace) = ws
 
 """
+    has_integer_objective(decomp) -> Bool
+
+Return whether the costs prove that every integer solution has an integer
+objective value: the constant and all the costs are integers, and only integer
+variables have a cost. `false` proves nothing.
+"""
+function has_integer_objective(decomp)
+    constant = MOI.get(
+        master_model(decomp),
+        MOI.ObjectiveFunction{MOI.ScalarAffineFunction{Float64}}()
+    ).constant
+    return isinteger(constant) &&
+        all(subproblem_ids(decomp)) do sp_id
+            isinteger(subproblem_fixed_cost(decomp, sp_id)) &&
+                all(subproblem_variables(decomp, sp_id)) do sp_var
+                    cost = original_cost(decomp, sp_id, sp_var)
+                    iszero(cost) || (isinteger(cost) &&
+                        subproblem_variable_is_integer(decomp, sp_id, sp_var))
+                end
+        end &&
+        all(pure_master_variables(decomp)) do variable
+            cost = pure_master_cost(decomp, variable)
+            iszero(cost) ||
+                (isinteger(cost) && pure_master_is_integer(decomp, variable))
+        end
+end
+
+"""
+    deduce_integer_objective!(ws, config)
+
+Let the workspace round its bounds if the costs allow it, when `config` does not
+say. For branch-and-price: a caller of column generation alone may want the value
+of the master LP, which rounding does not reach.
+"""
+function deduce_integer_objective!(ws::ColGenWorkspace, config::ColGenConfig)
+    if isnothing(config.integer_objective)
+        ws.integer_objective = has_integer_objective(ws.decomp)
+    end
+    return
+end
+
+"""
     tightest_bound(ws, bound) -> Float64
 
 Return the best objective value an integer solution can have under the dual
 bound `bound`: the next integer with `integer_objective`, `bound` otherwise.
 """
 function tightest_bound(ws::ColGenWorkspace, bound)
-    if !ws.integer_objective
+    if !ws.integer_objective || !isfinite(bound)
         return bound
-    elseif is_minimization(ws)
-        return ceil(bound - INTEGER_OBJECTIVE_TOL)
-    else
-        return floor(bound + INTEGER_OBJECTIVE_TOL)
     end
+    tol = clamp(INTEGER_OBJECTIVE_RTOL * abs(bound), INTEGER_OBJECTIVE_TOL, 0.5)
+    return is_minimization(ws) ? ceil(bound - tol) : floor(bound + tol)
 end
 
 # Throw if an integer solution disproves `integer_objective`.
 function check_integer_objective(ws::ColGenWorkspace, solution::MasterIpPrimalSol)
     value = solution.obj_value
-    if ws.integer_objective &&
-            abs(value - round(value)) > INTEGER_OBJECTIVE_CHECK_TOL
+    tol = max(INTEGER_OBJECTIVE_CHECK_TOL, INTEGRALITY_TOL * abs(value))
+    if ws.integer_objective && abs(value - round(value)) > tol
         throw(ArgumentError(
-            "integer_objective is true, but an integer solution has the " *
-            "objective value $value"
+            "integer_objective is true, or deduced from the costs, but an " *
+            "integer solution has the objective value $value. Is a continuous " *
+            "variable declared integer? If not, set integer_objective = false."
         ))
     end
     return nothing

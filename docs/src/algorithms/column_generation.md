@@ -142,9 +142,9 @@ a limit. Its stop conditions are those of Phase 0.
 ## Integer objective
 
 When every integer solution has an integer objective value, a bound of 22.5
-already proves 23. Vertigo does not look for this: state it with
-`integer_objective = true` in [`ColGenConfig`](@ref). In minimisation (a
-maximisation rounds down):
+already proves 23. Branch-and-price deduces it when the costs prove it: they are
+all integers, the constant too, and only integer variables have one. Vertigo then
+rounds its bounds. In minimisation (a maximisation rounds down):
 
 - Phases 0 and 2 stop as soon as
   ``\lceil z_{DB} \rceil = \lceil z_{MLP} \rceil``, if no artificial variable is
@@ -155,12 +155,20 @@ maximisation rounds down):
   bound.
 
 A bound less than ``10^{-4}`` above an integer rounds to that integer, as it may
-be numerical noise. The option does not help when the master LP value is just
-above an integer: the bound has to pass it.
+be numerical noise; for an objective above ``10^4``, this distance is ``10^{-8}``
+times the bound. Rounding does not help when the master LP value is just above an
+integer: the bound has to pass it.
 
-Integer costs on integer variables are enough, with an integer constant in the
-objective; costs on continuous variables are not. If the statement is wrong, the
-result can be wrong too. Vertigo throws an `ArgumentError` if it meets an integer
+`integer_objective` in [`ColGenConfig`](@ref) replaces the deduction:
+
+| Value | Effect |
+|---|---|
+| `nothing` (default) | deduced by branch-and-price; no rounding in column generation alone, which then gives the value of the master LP |
+| `true` | always round: for an objective that is integer for a reason the costs do not show |
+| `false` | never round: for instance to read the exact root LP value of branch-and-price |
+
+If `true` is wrong, or if a continuous variable is declared integer, the result
+can be wrong too. Vertigo throws an `ArgumentError` if it meets an integer
 solution that disproves it, but it may not meet any.
 
 With column generation alone, the termination status does not use the rounding:

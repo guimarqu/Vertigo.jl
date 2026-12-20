@@ -7,11 +7,13 @@ const INTEGRALITY_TOL = 1e-5
 const RC_IMPROVING_TOL = 1e-6
 const LP_GAP_TOL = 1e-6
 # Distance above an integer within which a bound is still that integer. A dual
-# bound is only verified up to DUAL_CONSISTENCY_TOL.
+# bound is only verified up to DUAL_CONSISTENCY_TOL, and the noise of a large one
+# grows with it.
 const INTEGER_OBJECTIVE_TOL = DUAL_CONSISTENCY_TOL
+const INTEGER_OBJECTIVE_RTOL = 1e-8
 # Distance to an integer from which an integer solution disproves
-# `integer_objective`. Larger than the numerical noise of a solution: up to
-# INTEGRALITY_TOL on each column value, times the cost of the column.
+# `integer_objective`, at least INTEGRALITY_TOL times the objective value: the
+# noise of a solution is up to INTEGRALITY_TOL on each column value.
 const INTEGER_OBJECTIVE_CHECK_TOL = 1e-2
 
 """
