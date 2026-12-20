@@ -74,7 +74,7 @@ ColGenConfig
 | `tol` | [Close or keep the node](@ref) |
 | `separator`, `max_cut_rounds`, `min_gap_improvement` | [Cut separation](@ref) |
 | `branching_strategy` | [Branching](@ref) |
-| `initial_solution`, `primal_heuristic`, `rmp_heuristic`, `rmp_time_limit` | [Primal heuristics](@ref) |
+| `initial_solution`, `primal_heuristic`, `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit` | [Primal heuristics](@ref) |
 | `log_level`, `dot_file` | [The search log](@ref), [the tree file](algorithms/branch_cut_price.md#Example:-the-search-tree) |
 
 The two time limits combine: the one of `colgen` bounds each column

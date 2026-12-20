@@ -33,20 +33,51 @@ function _check_rmp_ip_objective(decomp, pool, var_values, reported; rtol=1e-6)
     return nothing
 end
 
+# Whether the restricted master heuristic runs at the current node, at time
+# `now`: at the first node that reaches it, then at the first one at least
+# `rmp_frequency` nodes and `rmp_min_interval` seconds after the last run. Nodes
+# closed by their bound are counted, but never reach it.
+function _is_rmp_heuristic_due(space::BranchCutPriceWorkspace, now)
+    if !space.rmp_heuristic
+        return false
+    end
+    is_first_run = space.next_rmp_node == 1
+    return is_first_run || (
+        space.nodes_explored >= space.next_rmp_node &&
+        now - space.last_rmp_end >= space.rmp_min_interval
+    )
+end
+
+# Seconds the restricted master heuristic may take if it starts at `now`.
+function _rmp_time_limit(space::BranchCutPriceWorkspace, now)
+    time_left = max(space.deadline - now, 0.0)
+    limit = min(space.rmp_time_limit, time_left)
+    if isfinite(space.rmp_time_ratio)
+        share = space.rmp_time_ratio * (now - space.last_rmp_end)
+        limit = min(limit, max(share, space.rmp_min_time_limit))
+    end
+    return limit
+end
+
 """
-    solve_restricted_master_ip!(space, cg_output)
+    solve_restricted_master_ip!(space, cg_output, time_limit)
 
 Solve the restricted master problem as a MIP to find IP-feasible
 solutions from fractional LP relaxations. Adds integrality
 constraints to column variables and integer pure master variables,
-solves, then removes them.
+fixes the artificial variables to 0, solves, then removes these
+constraints. The problem is infeasible when no integer solution is
+made of the current columns only.
+
+The solver stops after `time_limit` seconds.
 
 Returns a `ColGen.MasterIpPrimalSol` if a feasible IP solution
 is found, `nothing` otherwise.
 """
 function solve_restricted_master_ip!(
     space::BranchCutPriceWorkspace,
-    cg_output::ColGen.ColGenOutput
+    cg_output::ColGen.ColGenOutput,
+    time_limit
 )
     if cg_output.status == ColGen.master_infeasible ||
        cg_output.status == ColGen.subproblem_infeasible ||
@@ -76,15 +107,18 @@ function solve_restricted_master_ip!(
 
     isempty(int_cis) && return nothing
 
-    # Set time limit and solve MIP.
-    time_left = max(space.deadline - time(), 0.0)
-    MOI.set(
-        backend, MOI.TimeLimitSec(), min(space.rmp_time_limit, time_left)
-    )
+    # A solution that uses an artificial variable is refused below: do not let
+    # the solver spend its time on them. They have no upper bound otherwise.
+    artificial_cis = [
+        MOI.add_constraint(backend, art_var, MOI.LessThan(0.0))
+        for art_var in ColGen.artificial_variables(space.ws)
+    ]
+
+    MOI.set(backend, MOI.TimeLimitSec(), time_limit)
     MOI.optimize!(backend)
 
-    # A solution that uses an artificial variable does not cover the master
-    # constraints with columns only: it is not an IP-feasible solution.
+    # The artificial variables are fixed to 0, up to the tolerance of the
+    # solver: check that none is used.
     result = nothing
     if MOI.get(backend, MOI.PrimalStatus()) == MOI.FEASIBLE_POINT &&
        !ColGen.has_artificial_vars_in_solution(space.ws)
@@ -122,12 +156,43 @@ function solve_restricted_master_ip!(
         end
     end
 
-    # Remove integrality constraints to restore LP relaxation.
+    # Remove the added constraints to restore the LP relaxation.
     for ci in int_cis
+        MOI.delete(backend, ci)
+    end
+    for ci in artificial_cis
         MOI.delete(backend, ci)
     end
 
     MOI.set(backend, MOI.TimeLimitSec(), nothing)
 
     return result
+end
+
+# Run the restricted master heuristic at the current node and keep its solution
+# if it is better than the incumbent.
+function _run_rmp_heuristic!(space::BranchCutPriceWorkspace, cg_output)
+    space.next_rmp_node = space.nodes_explored + space.rmp_frequency
+    rmp_sol = solve_restricted_master_ip!(
+        space, cg_output, _rmp_time_limit(space, time())
+    )
+    space.last_rmp_end = time()
+    if !isnothing(rmp_sol) && _is_improving_incumbent(space, rmp_sol)
+        _set_improving_incumbent!(space, rmp_sol)
+        _recompute_global_dual_bound!(space)
+    end
+    return
+end
+
+# Only a better incumbent can close an unbranchable node: run the restricted
+# master heuristic there even if it is not due, unless it has just run.
+function _run_rmp_heuristic_at_unbranchable_node!(
+    space::BranchCutPriceWorkspace, cg_output
+)
+    ran_at_this_node =
+        space.next_rmp_node == space.nodes_explored + space.rmp_frequency
+    if space.rmp_heuristic && !ran_at_this_node && !_time_is_up(space)
+        _run_rmp_heuristic!(space, cg_output)
+    end
+    return
 end

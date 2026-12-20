@@ -413,18 +413,22 @@ stop_colgen(ws::ColGenWorkspace, _) = time_limit_reached(ws)
 # SETUP REFORMULATION (phase 1 artificial variables + integrality relaxation)
 # ────────────────────────────────────────────────────────────────────────────────────────
 
+# The artificial variables currently in the master.
+function artificial_variables(ws::ColGenWorkspace)
+    variables = MOI.VariableIndex[]
+    for (s_pos, s_neg) in values(ws.eq_art_vars)
+        push!(variables, s_pos, s_neg)
+    end
+    append!(variables, values(ws.leq_art_vars))
+    append!(variables, values(ws.geq_art_vars))
+    return variables
+end
+
 # Delete the artificial variables of the workspace from the master.
 function _remove_artificial_vars!(ws::ColGenWorkspace)
     model = master_model(ws.decomp)
-    for (_, (s_pos, s_neg)) in ws.eq_art_vars
-        MOI.delete(model, s_pos)
-        MOI.delete(model, s_neg)
-    end
-    for (_, s) in ws.leq_art_vars
-        MOI.delete(model, s)
-    end
-    for (_, s) in ws.geq_art_vars
-        MOI.delete(model, s)
+    for variable in artificial_variables(ws)
+        MOI.delete(model, variable)
     end
     empty!(ws.eq_art_vars)
     empty!(ws.leq_art_vars)

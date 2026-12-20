@@ -194,7 +194,7 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 | `strategy`, `node_limit`, `time_limit` | [Select a node](@ref) |
 | `colgen`, `separator`, `max_cut_rounds`, `min_gap_improvement` | [Evaluate the node](@ref) |
 | `tol` | [Close or keep the node](@ref) |
-| `primal_heuristic`, `rmp_heuristic`, `rmp_time_limit`, `initial_solution` | [Primal heuristics at the node](@ref) |
+| `primal_heuristic`, `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `initial_solution` | [Primal heuristics at the node](@ref) |
 | `branching_strategy` | [Branch](@ref) |
 | `log_level`, `cg_log_level`, `dot_file` | [The search log](@ref) and [the tree file](@ref "Example: the search tree") |
 

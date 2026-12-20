@@ -22,7 +22,8 @@ using Vertigo.Branching: find_fractional_variables,
     BranchingCandidate, MostFractionalRule, LeastFractionalRule,
     select_candidates, MostFractionalBranching, select_branching_variable,
     bp_master_model, most_fractional_original_variable
-using Vertigo.BranchCutPrice: _check_rmp_ip_objective
+using Vertigo.BranchCutPrice: _check_rmp_ip_objective, solve_restricted_master_ip!,
+    _rmp_time_limit, _is_rmp_heuristic_due
 
 # ────────────────────────────────────────────────────────────────────────────────────────
 # GAP Instance helpers
@@ -266,6 +267,9 @@ function run()
     test_branching_logger()
     test_branch_and_price()
     test_rmp_heuristic()
+    test_rmp_heuristic_artificial_variables()
+    test_rmp_heuristic_settings()
+    test_rmp_heuristic_at_unbranchable_node()
     test_cut_separation()
     test_external_solution()
     test_stabilization()
