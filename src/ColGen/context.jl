@@ -224,6 +224,14 @@ is_minimization(ws::ColGenWorkspace) = is_minimization(ws.decomp)
 
 max_cg_iterations(ws::ColGenWorkspace) = ws.max_cg_iterations
 
+# Seconds allowed to one run, whatever the deadline.
+run_time_limit(ws::ColGenWorkspace) = ws.time_limit
+
+function set_run_time_limit!(ws::ColGenWorkspace, seconds::Float64)
+    ws.time_limit = seconds
+    return
+end
+
 function set_max_cg_iterations!(ws::ColGenWorkspace, n::Int)
     ws.max_cg_iterations = n
     return

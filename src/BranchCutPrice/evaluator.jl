@@ -116,16 +116,62 @@ function _set_incumbent_bound!(space::BranchCutPriceWorkspace)
     return
 end
 
+# Whether column generation hit a limit on a master solution that gives nothing
+# to branch on. Such a solution does not close the node either: a missing column
+# could give a better one.
+function _needs_more_columns(space::BranchCutPriceWorkspace, cg_output)
+    if cg_output.status != ColGen.iteration_limit &&
+       cg_output.status != ColGen.time_limit
+        return false
+    end
+    if isnothing(cg_output.master_lp_primal_sol)
+        return true
+    end
+    primal_values = ColGen.master_lp_primal_values(cg_output)
+    uses_artificial_var = any(ColGen.artificial_variables(space.ws)) do art_var
+        get(primal_values, art_var, 0.0) > space.tol
+    end
+    if uses_artificial_var
+        return true
+    end
+    fractional_var, _ = most_fractional_original_variable(
+        space.ws, primal_values; tol=space.tol
+    )
+    return isnothing(fractional_var)
+end
+
+# Run column generation at the current node, and again as long as its limits
+# leave the node with nothing to branch on.
+function _run_node_column_generation!(space::BranchCutPriceWorkspace)
+    ws = space.ws
+    _set_incumbent_bound!(space)
+    cg_output = ColGen.run_column_generation(ws)
+
+    # A run cut by its own time limit could stop at the same point every time.
+    # Without that limit, only the deadline of the search can stop it.
+    run_time_limit = ColGen.run_time_limit(ws)
+    ColGen.set_run_time_limit!(ws, Inf)
+    try
+        is_out_of_time = false
+        while !is_out_of_time && _needs_more_columns(space, cg_output)
+            cg_output = ColGen.run_column_generation(ws)
+            is_out_of_time = cg_output.status == ColGen.time_limit
+        end
+    finally
+        ColGen.set_run_time_limit!(ws, run_time_limit)
+    end
+    return cg_output
+end
+
 function TreeSearch.evaluate!(
     ::BPEvaluator, space::BranchCutPriceWorkspace, node
 )
     space.nodes_explored += 1
 
-    _set_incumbent_bound!(space)
     _rebuild_branching_constraints!(space)
 
     # First CG + cut separation (unconditional)
-    cg_output = ColGen.run_column_generation(space.ws)
+    cg_output = _run_node_column_generation!(space)
     nb_cuts = _separate_and_add_cuts!(space, cg_output)
     lp = _master_lp_obj(cg_output)
     round = 0
@@ -138,8 +184,7 @@ function TreeSearch.evaluate!(
     )
         prev_lp = lp
         round += 1
-        _set_incumbent_bound!(space)
-        cg_output = ColGen.run_column_generation(space.ws)
+        cg_output = _run_node_column_generation!(space)
         nb_cuts = _separate_and_add_cuts!(space, cg_output)
         lp = _master_lp_obj(cg_output)
     end
@@ -180,10 +225,11 @@ function TreeSearch.evaluate!(
         return TreeSearch.CUTOFF
     end
 
-    # The time ran out inside column generation: the master LP does not
-    # hold the last columns, so the node can be neither branched nor read.
-    # Its bound stays among the open ones and the search stops.
-    if cg_output.status == ColGen.time_limit
+    # The time of the search ran out inside column generation: the node is not
+    # branched. Its bound stays among the open ones and the search stops.
+    is_search_out_of_time =
+        cg_output.status == ColGen.time_limit && _time_is_up(space)
+    if is_search_out_of_time || _needs_more_columns(space, cg_output)
         space.open_node_bounds[node.id] = node.dual_bound
         _recompute_global_dual_bound!(space)
         return TreeSearch.CUTOFF

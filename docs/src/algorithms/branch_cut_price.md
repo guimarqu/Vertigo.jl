@@ -100,8 +100,10 @@ A node is closed, and no child is created, when:
 - column generation met an integer solution that improves the incumbent and
   closes the gap of the node
 
-A node whose column generation hit the time limit stays open, with its bound,
-and the search stops.
+When the `time_limit` of the search is reached during column generation, the
+node stays open, with its bound, and the search stops. The limits of one column
+generation run, set in [`ColGenConfig`](@ref), do not close a node either: see
+[When nothing can be branched on](@ref).
 
 ## Primal heuristics at the node
 

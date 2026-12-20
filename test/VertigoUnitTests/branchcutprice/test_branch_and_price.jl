@@ -20,6 +20,39 @@ function test_branch_and_price()
         @test output.best_dual_bound <= output.root_lp_value + 1e-6
     end
 
+    # A limit on one column generation run must not decide the result. Machine 1
+    # can hold one task. Optimum 16: task 2 on machine 1 (1), tasks 1 and 3 on
+    # machine 2 (7 + 8); with task 1 or task 3 on machine 1, the cost is 22, and
+    # with none it is 23, which an integral master gives before convergence.
+    limited_inst = GAPInstance(
+        2, 3, [6.0 1.0 7.0; 7.0 8.0 8.0], [3.0 3.0 1.0; 1.0 2.0 1.0], [3.0, 5.0]
+    )
+    for (name, colgen) in [
+        ("iteration limit", ColGenConfig(max_cg_iterations = 1)),
+        ("time limit", ColGenConfig(time_limit = 0.0)),
+    ]
+        @testset "[branch_and_price] the optimum is proved with a column generation $name" begin
+            space = BranchCutPriceWorkspace(
+                build_gap_decomp(limited_inst),
+                BranchCutPriceConfig(colgen = colgen, rmp_heuristic = false)
+            )
+            output = run_branch_and_price(space)
+            @test output.status == Vertigo.OPTIMAL
+            @test output.incumbent.obj_value ≈ 16.0 atol = 1e-6
+            @test output.best_dual_bound ≈ 16.0 atol = 1e-6
+        end
+    end
+
+    @testset "[branch_and_price] the time limit of a column generation run is restored" begin
+        space = BranchCutPriceWorkspace(
+            build_gap_decomp(fractional_root_gap_instance()),
+            BranchCutPriceConfig(colgen = ColGenConfig(time_limit = 0.0))
+        )
+        root = TreeSearch.new_root(space)
+        TreeSearch.evaluate!(BPEvaluator(), space, root)
+        @test Vertigo.ColGen.run_time_limit(space.ws) ≈ 0.0 atol = 1e-10
+    end
+
     # Issue #181: a second workspace does not know the columns that the first
     # one left in the master.
     @testset "[branch_and_price] refuses a decomposition used by column generation" begin

@@ -70,6 +70,8 @@ compute_sp_init_pb(lws::ColGenLoggerWorkspace, sp)                    = compute_
 is_subproblem_optional(lws::ColGenLoggerWorkspace, sp_id)             = is_subproblem_optional(lws.inner, sp_id)
 max_cg_iterations(lws::ColGenLoggerWorkspace)                         = max_cg_iterations(lws.inner)
 set_max_cg_iterations!(lws::ColGenLoggerWorkspace, n::Int)            = set_max_cg_iterations!(lws.inner, n)
+run_time_limit(lws::ColGenLoggerWorkspace)                            = run_time_limit(lws.inner)
+set_run_time_limit!(lws::ColGenLoggerWorkspace, seconds::Float64)     = set_run_time_limit!(lws.inner, seconds)
 start_timer!(lws::ColGenLoggerWorkspace)                              = start_timer!(lws.inner)
 set_deadline!(lws::ColGenLoggerWorkspace, deadline::Float64)          = set_deadline!(lws.inner, deadline)
 

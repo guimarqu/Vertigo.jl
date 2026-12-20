@@ -70,7 +70,8 @@ function test_dual_bound_e2e()
         root.dual_bound += 100.0
         _, child = Vertigo.TreeSearch.branch!(space, root)
         Vertigo.TreeSearch.transition!(space, root, child)
-        Vertigo.ColGen.set_deadline!(space.ws, time() - 1.0)
+        space.deadline = time() - 1.0
+        Vertigo.ColGen.set_deadline!(space.ws, space.deadline)
         status = Vertigo.TreeSearch.evaluate!(BPEvaluator(), space, child)
         cg_output = child.user_data.cg_output
         @test status == Vertigo.TreeSearch.CUTOFF

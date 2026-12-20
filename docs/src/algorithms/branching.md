@@ -70,6 +70,13 @@ If every integer original variable is integral, there are two cases:
   keeps its bound, and the run ends with status `BRANCHING_INCOMPLETE` if
   such a node could change the result
 
+Column generation can also stop at `max_cg_iterations`, or at the `time_limit`
+of [`ColGenConfig`](@ref), before it converges. If a variable is fractional,
+Vertigo branches as usual: the bound of the node is valid, so the children
+inherit it. Otherwise a missing column could still give a better solution, so
+column generation goes on at the same node until a variable is fractional or
+it converges.
+
 ## Example
 
 GAP instance a10100, the first branching decisions with `log_level = 2`
