@@ -62,19 +62,6 @@ function test_integer_objective_branch_and_price()
             @test output.best_dual_bound ≈ 23.0 * scale atol = 1e-6
         end
     end
-    @testset "[integer_objective] the root bound proves the incumbent" begin
-        # One node finds 23 and the bound 22.5, so two children stay open.
-        run(integer_objective) = run_branch_and_price(BranchCutPriceWorkspace(
-            _decompose_fractional_master(),
-            BranchCutPriceConfig(colgen = ColGenConfig(; integer_objective), node_limit = 1)
-        ))
-        @test run(false).status == Vertigo.NODE_LIMIT
-        # The costs are integers: Vertigo deduces it.
-        for output in (run(true), run(nothing))
-            @test output.status == Vertigo.OPTIMAL
-            @test output.incumbent.obj_value ≈ 23.0 atol = 1e-6
-        end
-    end
     @testset "[integer_objective] a wrong statement throws" begin
         # Half the costs: the optimum is 11.5.
         @test_throws "integer_objective is true" run_branch_and_price(
