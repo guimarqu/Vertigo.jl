@@ -196,10 +196,10 @@ function column_reduced_cost(
     if has_setup_variable(ws.decomp, sp_id)
         # The solver's tolerance can leave tiny values in an empty column. No
         # convexity row limits its use: the master would multiply them at will.
-        setup_value = solution_value(
+        setup_value = round(solution_value(
             sol.solution, setup_variable(ws.decomp, sp_id)
-        )
-        return setup_value < 0.5 ? 0.0 : sol.solution.obj_value
+        ))
+        return iszero(setup_value) ? 0.0 : sol.solution.obj_value
     else
         ν_lb = _get_convexity_dual(mast_dual_sol, convexity_lb_pairs(ws.decomp), sp_id)
         ν_ub = _get_convexity_dual(mast_dual_sol, convexity_ub_pairs(ws.decomp), sp_id)
