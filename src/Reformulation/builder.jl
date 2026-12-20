@@ -115,6 +115,9 @@ Inputs:
 
 The cost of `sp_var` replaces the fixed cost: [`build`](@ref) rejects a
 subproblem with both a setup variable and a nonzero fixed cost.
+
+Throws an error if `sp_var` was not added to `sp_id`, or if `sp_id` already has
+a setup variable.
 """
 function add_setup_variable!(
     b::DWReformulationBuilder, sp_id::PricingSubproblemId,
@@ -122,6 +125,14 @@ function add_setup_variable!(
 )
     if haskey(b.sp_setup_variables, sp_id)
         error("Subproblem $sp_id already has a setup variable.")
+    end
+    # `build` reads the coupling coefficients of the added variables only: the
+    # two convexity coefficients of any other one would be lost.
+    if !(sp_var in b.sp_variables[sp_id])
+        error(
+            "Variable $sp_var is not in subproblem $sp_id: " *
+            "add it with `add_sp_variable!` before declaring it a setup variable."
+        )
     end
     b.sp_setup_variables[sp_id] = sp_var
     add_coupling_coefficient!(b, sp_id, sp_var, conv_lb_id, 1.0)
