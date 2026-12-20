@@ -45,3 +45,24 @@ struct BPOutput
     nodes_explored::Int
     root_lp_value::Union{Float64,Nothing}
 end
+
+# ── Interface of an algorithm output, see `ColGenOutput` ─────────────────────
+
+ColGen.best_integer_solution(output::BPOutput) = output.incumbent
+ColGen.best_dual_bound(output::BPOutput) = output.best_dual_bound
+ColGen.explored_node_count(output::BPOutput) = output.nodes_explored
+
+function ColGen.moi_termination_status(output::BPOutput)
+    status = output.status
+    if status == OPTIMAL
+        return MOI.OPTIMAL
+    elseif status == INFEASIBLE
+        return MOI.INFEASIBLE
+    elseif status == NODE_LIMIT
+        return MOI.NODE_LIMIT
+    elseif status == TIME_LIMIT
+        return MOI.TIME_LIMIT
+    end
+    # BRANCHING_INCOMPLETE: no MOI status says that no branching rule applies.
+    return MOI.OTHER_LIMIT
+end

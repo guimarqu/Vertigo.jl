@@ -165,6 +165,7 @@ mutable struct ColGenWorkspace{D<:AbstractDecomposition}
     max_misprice_iterations::Int
     subgradient_iterations::Int
     subgradient::SubgradientState
+    integer_objective::Bool # every integer solution has an integer objective
     time_limit::Float64     # seconds allowed to one run
     run_start::Float64      # `time()` at the start of the current run
     deadline::Float64       # absolute `time()` that no run may pass
@@ -214,7 +215,7 @@ function ColGenWorkspace(
         config.smoothing_alpha, config.max_cg_iterations,
         config.max_misprice_iterations,
         config.subgradient_iterations, SubgradientState(),
-        config.time_limit, time(), Inf
+        config.integer_objective === true, config.time_limit, time(), Inf
     )
 end
 
@@ -290,13 +291,83 @@ end
 
 get_reform(ws::ColGenWorkspace) = ws
 
+"""
+    has_integer_objective(decomp) -> Bool
+
+Return whether the costs prove that every integer solution has an integer
+objective value: the constant and all the costs are integers, and only integer
+variables have a cost. `false` proves nothing.
+"""
+function has_integer_objective(decomp)
+    constant = MOI.get(
+        master_model(decomp),
+        MOI.ObjectiveFunction{MOI.ScalarAffineFunction{Float64}}()
+    ).constant
+    return isinteger(constant) &&
+        all(subproblem_ids(decomp)) do sp_id
+            isinteger(subproblem_fixed_cost(decomp, sp_id)) &&
+                all(subproblem_variables(decomp, sp_id)) do sp_var
+                    cost = original_cost(decomp, sp_id, sp_var)
+                    iszero(cost) || (isinteger(cost) &&
+                        subproblem_variable_is_integer(decomp, sp_id, sp_var))
+                end
+        end &&
+        all(pure_master_variables(decomp)) do variable
+            cost = pure_master_cost(decomp, variable)
+            iszero(cost) ||
+                (isinteger(cost) && pure_master_is_integer(decomp, variable))
+        end
+end
+
+"""
+    deduce_integer_objective!(ws, config)
+
+Let the workspace round its bounds if the costs allow it, when `config` does not
+say. For branch-and-price: a caller of column generation alone may want the value
+of the master LP, which rounding does not reach.
+"""
+function deduce_integer_objective!(ws::ColGenWorkspace, config::ColGenConfig)
+    if isnothing(config.integer_objective)
+        ws.integer_objective = has_integer_objective(ws.decomp)
+    end
+    return
+end
+
+"""
+    tightest_bound(ws, bound) -> Float64
+
+Return the best objective value an integer solution can have under the dual
+bound `bound`: the next integer with `integer_objective`, `bound` otherwise.
+"""
+function tightest_bound(ws::ColGenWorkspace, bound)
+    if !ws.integer_objective || !isfinite(bound)
+        return bound
+    end
+    tol = clamp(INTEGER_OBJECTIVE_RTOL * abs(bound), INTEGER_OBJECTIVE_TOL, 0.5)
+    return is_minimization(ws) ? ceil(bound - tol) : floor(bound + tol)
+end
+
+# Throw if an integer solution disproves `integer_objective`.
+function check_integer_objective(ws::ColGenWorkspace, solution::MasterIpPrimalSol)
+    value = solution.obj_value
+    tol = max(INTEGER_OBJECTIVE_CHECK_TOL, INTEGRALITY_TOL * abs(value))
+    if ws.integer_objective && abs(value - round(value)) > tol
+        throw(ArgumentError(
+            "integer_objective is true, or deduced from the costs, but an " *
+            "integer solution has the objective value $value. Is a continuous " *
+            "variable declared integer? If not, set integer_objective = false."
+        ))
+    end
+    return nothing
+end
+
 function _dual_bound_dominated(ws, dual_bound, ip_bound)
     isnothing(ip_bound) && return false
     isnothing(dual_bound) && return false
     if is_minimization(ws)
-        return dual_bound >= ip_bound - RC_IMPROVING_TOL
+        return tightest_bound(ws, dual_bound) >= ip_bound - RC_IMPROVING_TOL
     else
-        return dual_bound <= ip_bound + RC_IMPROVING_TOL
+        return tightest_bound(ws, dual_bound) <= ip_bound + RC_IMPROVING_TOL
     end
 end
 
@@ -350,18 +421,22 @@ stop_colgen(ws::ColGenWorkspace, _) = time_limit_reached(ws)
 # SETUP REFORMULATION (phase 1 artificial variables + integrality relaxation)
 # ────────────────────────────────────────────────────────────────────────────────────────
 
+# The artificial variables currently in the master.
+function artificial_variables(ws::ColGenWorkspace)
+    variables = MOI.VariableIndex[]
+    for (s_pos, s_neg) in values(ws.eq_art_vars)
+        push!(variables, s_pos, s_neg)
+    end
+    append!(variables, values(ws.leq_art_vars))
+    append!(variables, values(ws.geq_art_vars))
+    return variables
+end
+
 # Delete the artificial variables of the workspace from the master.
 function _remove_artificial_vars!(ws::ColGenWorkspace)
     model = master_model(ws.decomp)
-    for (_, (s_pos, s_neg)) in ws.eq_art_vars
-        MOI.delete(model, s_pos)
-        MOI.delete(model, s_neg)
-    end
-    for (_, s) in ws.leq_art_vars
-        MOI.delete(model, s)
-    end
-    for (_, s) in ws.geq_art_vars
-        MOI.delete(model, s)
+    for variable in artificial_variables(ws)
+        MOI.delete(model, variable)
     end
     empty!(ws.eq_art_vars)
     empty!(ws.leq_art_vars)
@@ -554,34 +629,61 @@ end
 
 colgen_iteration_output_type(::ColGenWorkspace) = ColGenIterationOutput
 
+function _is_lp_gap_closed(output::ColGenIterationOutput, dual_bound)
+    return !isnothing(output.master_lp_obj) && !isnothing(dual_bound) &&
+        abs(output.master_lp_obj - dual_bound) < LP_GAP_TOL
+end
+
+# Whether the bounds prove that more columns are useless. In Phase 1, the
+# objective is the sum of the artificial variables: it has nothing to round.
+_do_bounds_meet(::ColGenWorkspace, ::Phase1, output, dual_bound) =
+    _is_lp_gap_closed(output, dual_bound)
+
+function _do_bounds_meet(
+    ws::ColGenWorkspace, ::Union{Phase0,Phase2}, output, dual_bound
+)
+    if _is_lp_gap_closed(output, dual_bound)
+        return true
+    end
+    primal_sol = output.master_lp_primal_sol
+    if !ws.integer_objective || isnothing(primal_sol) || isnothing(dual_bound)
+        return false
+    end
+    rounded_gap = tightest_bound(ws, output.master_lp_obj) -
+        tightest_bound(ws, dual_bound)
+    has_rounded_gap = is_minimization(ws) ? rounded_gap > 0 : rounded_gap < 0
+    # The cost of an artificial variable is arbitrary: while one is used, the
+    # master LP value is not an upper bound on anything.
+    return !has_rounded_gap && !_has_artificial_vars_in_solution(
+        ws, primal_sol; tol=RC_IMPROVING_TOL
+    )
+end
+
 stop_colgen_phase(::ColGenWorkspace, _, ::Nothing, _, _, _) = false
 
 function stop_colgen_phase(
     ws::ColGenWorkspace,
-    ::Union{Phase0,Phase2},
+    phase::Union{Phase0,Phase2},
     colgen_iter_output::ColGenIterationOutput,
     incumbent_dual_bound,
     ip_primal_sol,
     iteration
 )
-    master_lp_obj = colgen_iter_output.master_lp_obj
     no_column_added = colgen_iter_output.nb_columns_added == 0
     iteration_limit = iteration > max_cg_iterations(ws)
-    lp_gap_closed = (
-        !isnothing(master_lp_obj) &&
-        !isnothing(incumbent_dual_bound) &&
-        abs(master_lp_obj - incumbent_dual_bound) < LP_GAP_TOL
+    bounds_meet = _do_bounds_meet(
+        ws, phase, colgen_iter_output, incumbent_dual_bound
     )
     ip_pruned = _dual_bound_dominated(
         ws, incumbent_dual_bound, ws.ip_primal_bound
     )
     return iteration_limit || no_column_added ||
-           lp_gap_closed || ip_pruned || time_limit_reached(ws)
+           bounds_meet || ip_pruned || time_limit_reached(ws)
 end
 
 function stop_colgen_phase(
     ws::ColGenWorkspace,
-    ::Phase1,
+    phase::Phase1,
     colgen_iter_output::ColGenIterationOutput,
     incumbent_dual_bound,
     ip_primal_sol,
@@ -589,14 +691,11 @@ function stop_colgen_phase(
 )
     # Phase1 has no iteration limit — feasibility must reach true convergence,
     # unless the time runs out.
-    master_lp_obj = colgen_iter_output.master_lp_obj
     no_column_added = colgen_iter_output.nb_columns_added == 0
-    lp_gap_closed = (
-        !isnothing(master_lp_obj) &&
-        !isnothing(incumbent_dual_bound) &&
-        abs(master_lp_obj - incumbent_dual_bound) < LP_GAP_TOL
+    bounds_meet = _do_bounds_meet(
+        ws, phase, colgen_iter_output, incumbent_dual_bound
     )
-    return no_column_added || lp_gap_closed || time_limit_reached(ws)
+    return no_column_added || bounds_meet || time_limit_reached(ws)
 end
 
 function new_iteration_output(
@@ -667,13 +766,18 @@ function new_phase_output(
     inc_dual_bound
 )
     mlp = colgen_iter_output.master_lp_obj
-    lp_gap_closed = (
-        !isnothing(mlp) && !isnothing(inc_dual_bound) &&
-        abs(mlp - inc_dual_bound) < LP_GAP_TOL
-    )
+    bounds_meet = _do_bounds_meet(ws, phase, colgen_iter_output, inc_dual_bound)
     subprob_inf = colgen_iter_output.subproblem_infeasible
-    converged   = lp_gap_closed || (colgen_iter_output.nb_columns_added == 0 && !subprob_inf)
-    has_art = has_artificial_vars_in_solution(ws)
+    converged   = bounds_meet || (colgen_iter_output.nb_columns_added == 0 && !subprob_inf)
+    # Read the stored solution, not the master: columns may have been added since
+    # the last solve, and some solvers then drop their results. Without a stored
+    # solution, the master LP was infeasible and no column was added.
+    primal_sol = colgen_iter_output.master_lp_primal_sol
+    has_art = if isnothing(primal_sol)
+        has_artificial_vars_in_solution(ws)
+    else
+        _has_artificial_vars_in_solution(ws, primal_sol; tol=RC_IMPROVING_TOL)
+    end
     ip_pruned_flag = _dual_bound_dominated(
         ws, inc_dual_bound, ws.ip_primal_bound
     )
@@ -719,6 +823,67 @@ struct ColGenOutput
     incumbent_dual_bound::Union{Nothing,Float64}
     ip_incumbent::Union{Nothing,MasterIpPrimalSol}
     master_lp_primal_sol::Union{Nothing,MasterPrimalSolution}
+    is_minimization::Bool
+end
+
+# ── Interface of an algorithm output ─────────────────────────────────────────
+# Branch-and-price adds its methods next to `BPOutput`.
+
+"""
+    best_integer_solution(output) -> Union{Nothing,MasterIpPrimalSol}
+
+Return the best integer solution an algorithm found, or `nothing`.
+"""
+best_integer_solution(output::ColGenOutput) = output.ip_incumbent
+
+"""
+    best_dual_bound(output) -> Float64
+
+Return the best dual bound an algorithm proved. Without one, it is the infinite
+bound that says nothing: `-Inf` in minimization, `Inf` in maximization.
+"""
+function best_dual_bound(output::ColGenOutput)
+    if isnothing(output.incumbent_dual_bound)
+        return _inf(output.is_minimization)
+    end
+    return output.incumbent_dual_bound
+end
+
+"""
+    explored_node_count(output) -> Int
+
+Return the number of branch-and-price nodes evaluated: 0 for column generation
+alone.
+"""
+explored_node_count(::ColGenOutput) = 0
+
+"""
+    moi_termination_status(output) -> MOI.TerminationStatusCode
+
+Return why an algorithm ended, as a statement on the model, not on its master
+LP: `MOI.OPTIMAL` means that the best integer solution is proved optimal.
+
+Column generation that ends with the status `optimal` has only solved the master
+LP. It is `MOI.OPTIMAL` if an integer solution reaches the dual bound, and
+`MOI.OTHER_LIMIT` otherwise.
+"""
+function moi_termination_status(output::ColGenOutput)
+    solution = best_integer_solution(output)
+    # Column generation stops within this distance of the bound.
+    if !isnothing(solution) &&
+            abs(solution.obj_value - best_dual_bound(output)) < LP_GAP_TOL
+        return MOI.OPTIMAL
+    end
+    status = output.status
+    if status == master_infeasible || status == subproblem_infeasible
+        return MOI.INFEASIBLE
+    elseif status == iteration_limit
+        return MOI.ITERATION_LIMIT
+    elseif status == time_limit
+        return MOI.TIME_LIMIT
+    end
+    # The master LP is solved, the model is not.
+    return MOI.OTHER_LIMIT
 end
 
 """
@@ -740,18 +905,19 @@ function new_output(
     ::Type{ColGenOutput}, ws::ColGenWorkspace, p::ColGenPhaseOutput
 )
     ip = ws.ip_incumbent
+    is_min = is_minimization(ws)
     if p.subproblem_infeasible
         return ColGenOutput(
-            subproblem_infeasible, nothing, nothing, ip, nothing
+            subproblem_infeasible, nothing, nothing, ip, nothing, is_min
         )
     elseif p.has_artificial_vars && p.colgen_converged
         return ColGenOutput(
-            master_infeasible, nothing, nothing, ip, nothing
+            master_infeasible, nothing, nothing, ip, nothing, is_min
         )
     elseif p.ip_pruned
         return ColGenOutput(
             ip_pruned, p.master_lp_obj,
-            p.incumbent_dual_bound, ip, p.master_lp_primal_sol
+            p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     elseif p.colgen_converged
         # The last master LP was infeasible although artificial variables
@@ -761,17 +927,17 @@ function new_output(
         end
         return ColGenOutput(
             optimal, p.master_lp_obj,
-            p.incumbent_dual_bound, ip, p.master_lp_primal_sol
+            p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     elseif time_limit_reached(ws)
         return ColGenOutput(
             time_limit, p.master_lp_obj,
-            p.incumbent_dual_bound, ip, p.master_lp_primal_sol
+            p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     else
         return ColGenOutput(
             iteration_limit, p.master_lp_obj,
-            p.incumbent_dual_bound, ip, p.master_lp_primal_sol
+            p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     end
 end

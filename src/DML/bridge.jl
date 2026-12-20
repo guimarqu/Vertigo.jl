@@ -17,6 +17,9 @@ made silent. With HiGHS, they also get the parameters set on `model` (time
 limit, threads, raw solver parameters), each applying to a single solve. With
 another solver, or an explicit `optimizer`, these are not carried over.
 
+A solver without an incremental interface, such as cuOpt, gives a warning: the
+whole model is copied to it again at each solve that follows a change.
+
 To give every model the same parameters, pass them with the optimizer:
 
 ```julia
@@ -160,6 +163,8 @@ function dantzig_wolfe_decomposition(
         end
         JuMP.set_silent(reform_model)
     end
+
+    _warn_if_not_incremental(_unwrap_optimizer(JuMP.backend(master_model)))
 
     # Deterministic sp_id mapping
     sorted_ids = sort(collect(user_sp_ids))
@@ -324,11 +329,27 @@ function _solver_parameters(optimizer::HiGHS.Optimizer)
     ]
 end
 
+# The solver under the layers JuMP adds: bridges, and a second cache when the
+# solver does not support incremental changes. An empty cache gives `nothing`.
 _unwrap_optimizer(opt) = opt
-function _unwrap_optimizer(
-    opt::MOI.Bridges.LazyBridgeOptimizer
-)
-    return opt.model
+
+function _unwrap_optimizer(opt::MOI.Bridges.LazyBridgeOptimizer)
+    return _unwrap_optimizer(opt.model)
+end
+
+function _unwrap_optimizer(opt::MOI.Utilities.CachingOptimizer)
+    return _unwrap_optimizer(opt.optimizer)
+end
+
+_warn_if_not_incremental(::Nothing) = nothing
+
+function _warn_if_not_incremental(solver)
+    if !MOI.supports_incremental_interface(solver)
+        @warn "$(typeof(solver)) has no incremental interface: the whole " *
+            "model is copied to it again at each solve that follows a " *
+            "change. Expect column generation to be slow."
+    end
+    return
 end
 
 function _extract_costs(obj::JuMP.AffExpr)

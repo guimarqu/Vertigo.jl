@@ -82,3 +82,159 @@ function test_rmp_heuristic()
         )
     end
 end
+
+# A workspace whose master holds the columns `(machine, tasks)` and the
+# artificial variables of Phase 0.
+function _rmp_heuristic_space(cost, columns_tasks)
+    nb_machines, nb_tasks = size(cost)
+    inst = GAPInstance(
+        nb_machines, nb_tasks, cost, ones(nb_machines, nb_tasks),
+        fill(Float64(nb_tasks), nb_machines)
+    )
+    space = BranchCutPriceWorkspace(build_gap_decomp(inst), BranchCutPriceConfig())
+    decomp = space.ws.decomp
+    Vertigo.ColGen.setup_reformulation!(space.ws, Phase0())
+    sols = map(columns_tasks) do (k, tasks)
+        sp_id = PricingSubproblemId(k)
+        entries = [(subproblem_variables(decomp, sp_id)[t], 1.0) for t in tasks]
+        Vertigo.ColGen.PricingPrimalSolution(
+            sp_id, Vertigo.Reformulation._SpSolution(sp_id, 0.0, entries)
+        )
+    end
+    Vertigo.ColGen.insert_columns!(
+        space.ws, Phase0(), Vertigo.ColGen.GeneratedColumns(sols)
+    )
+    return space
+end
+
+# The heuristic only reads the status of the output.
+_optimal_colgen_output() = run_column_generation(_one_task_gap_context())
+
+_count_bounds(model, set) = MOI.get(model, MOI.NumberOfConstraints{MOI.VariableIndex,set}())
+
+function test_rmp_heuristic_artificial_variables()
+    @testset "[rmp_heuristic] columns without an integer solution" begin
+        # Each task is in two of the three columns: 1/2 of each is feasible,
+        # and no integer choice covers every task exactly once.
+        space = _rmp_heuristic_space(
+            ones(3, 3), [(1, [1, 2]), (2, [2, 3]), (3, [1, 3])]
+        )
+        master = space.backend
+        MOI.optimize!(master)
+        # By hand: 1/2 of three columns of cost 2.
+        @test MOI.get(master, MOI.ObjectiveValue()) ≈ 3.0 atol=1e-6
+        nb_upper_bounds = _count_bounds(master, MOI.LessThan{Float64})
+
+        @test isnothing(solve_restricted_master_ip!(space, _optimal_colgen_output(), 60.0))
+
+        @test _count_bounds(master, MOI.LessThan{Float64}) == nb_upper_bounds
+        @test _count_bounds(master, MOI.Integer) == 0
+        for art_var in Vertigo.ColGen.artificial_variables(space.ws)
+            lower = MOI.ConstraintIndex{MOI.VariableIndex,MOI.GreaterThan{Float64}}(art_var.value)
+            @test MOI.get(master, MOI.ConstraintSet(), lower) == MOI.GreaterThan(0.0)
+        end
+        MOI.optimize!(master)
+        @test MOI.get(master, MOI.ObjectiveValue()) ≈ 3.0 atol=1e-6
+    end
+
+    @testset "[rmp_heuristic] a solution dearer than the artificial variables" begin
+        # The only column costs 50000, an artificial variable 10000: left free,
+        # it would be the optimum of the integer problem, then refused.
+        space = _rmp_heuristic_space(fill(50_000.0, 1, 1), [(1, [1])])
+        sol = solve_restricted_master_ip!(space, _optimal_colgen_output(), 60.0)
+        @test !isnothing(sol)
+        @test sol.obj_value ≈ 50_000.0 atol=1e-6
+    end
+end
+
+function test_rmp_heuristic_settings()
+    @testset "[rmp_heuristic] invalid settings are refused" begin
+        @test_throws ArgumentError BranchCutPriceConfig(rmp_frequency = 0)
+        @test_throws ArgumentError BranchCutPriceConfig(rmp_time_ratio = 0.0)
+        @test_throws ArgumentError BranchCutPriceConfig(rmp_time_ratio = NaN)
+        @test_throws ArgumentError BranchCutPriceConfig(rmp_min_time_limit = -1.0)
+        @test_throws ArgumentError BranchCutPriceConfig(rmp_min_interval = -1.0)
+    end
+    # The last run ended at node 1 and at second 1000.
+    for (name, nodes, now, last_run, expected) in [
+        ("the first run ignores the interval", 1, 1000.0, false, true),
+        ("enough nodes and seconds", 11, 1005.0, true, true),
+        ("not enough nodes", 10, 1005.0, true, false),
+        ("not enough seconds", 11, 1004.0, true, false),
+    ]
+        @testset "[rmp_heuristic] due: $name" begin
+            space = BranchCutPriceWorkspace(
+                build_gap_decomp(GAPInstance(1, 1, ones(1, 1), ones(1, 1), [1.0])),
+                BranchCutPriceConfig(rmp_frequency = 10, rmp_min_interval = 5.0)
+            )
+            space.last_rmp_end = 1000.0
+            space.nodes_explored = nodes
+            if last_run
+                space.next_rmp_node = 11
+            end
+            @test _is_rmp_heuristic_due(space, now) == expected
+        end
+    end
+    # 200 seconds since the last run: 15% of them are 30 seconds, and the minimum
+    # is 2 seconds.
+    for (name, ratio, limit, time_left, expected) in [
+        ("the ratio", 0.15, 60.0, Inf, 30.0),
+        ("the minimum", 0.001, 60.0, Inf, 2.0),
+        ("the absolute limit", 0.15, 10.0, Inf, 10.0),
+        ("an absolute limit below the minimum", 0.15, 0.5, Inf, 0.5),
+        ("the end of the search", 0.15, 60.0, 5.0, 5.0),
+        ("no ratio", Inf, 60.0, Inf, 60.0),
+        ("a search out of time", 0.15, 60.0, -1.0, 0.0),
+    ]
+        @testset "[rmp_heuristic] time limit set by $name" begin
+            space = BranchCutPriceWorkspace(
+                build_gap_decomp(GAPInstance(1, 1, ones(1, 1), ones(1, 1), [1.0])),
+                BranchCutPriceConfig(
+                    rmp_time_ratio = ratio, rmp_time_limit = limit,
+                    rmp_min_time_limit = 2.0
+                )
+            )
+            space.last_rmp_end = 1000.0
+            space.deadline = 1200.0 + time_left
+            @test _rmp_time_limit(space, 1200.0) ≈ expected atol=1e-10
+        end
+    end
+end
+
+# Branch at node 5, where the columns {task 1}, {tasks 1, 2} and {task 2} of
+# machine 1 are all at 0.5: x is integral, the columns are not. The only integer
+# solution they make is {tasks 1, 2}, of cost 3, which is the bound of the node.
+function _branch_at_unbranchable_node(next_rmp_node)
+    space = _rmp_heuristic_space([1.0 2.0], [(1, [1]), (1, [1, 2]), (1, [2])])
+    # The output of another run, with the master values of this one.
+    cg_output = _optimal_colgen_output()
+    values = Vertigo.ColGen.master_lp_primal_values(cg_output)
+    empty!(values)
+    for (col_var, _) in columns(space.ws.pool)
+        values[col_var] = 0.5
+    end
+    node = Vertigo.TreeSearch.new_root(space)
+    node.dual_bound = 3.0
+    node.user_data = Vertigo.BranchCutPrice.BPNodeData()
+    node.user_data.cg_output = cg_output
+    space.nodes_explored = 5
+    space.next_rmp_node = next_rmp_node
+    Vertigo.TreeSearch.branch!(space, node)
+    return space
+end
+
+function test_rmp_heuristic_at_unbranchable_node()
+    @testset "[rmp_heuristic] runs at an unbranchable node before it is due" begin
+        space = _branch_at_unbranchable_node(11)
+        @test space.incumbent.obj_value ≈ 3.0 atol=1e-6
+        @test isempty(space.unbranchable_node_bounds)
+        @test space.next_rmp_node == 15
+    end
+
+    @testset "[rmp_heuristic] does not run twice at an unbranchable node" begin
+        # The default frequency is 10: a run at node 5 sets the next one to 15.
+        space = _branch_at_unbranchable_node(15)
+        @test isnothing(space.incumbent)
+        @test length(space.unbranchable_node_bounds) == 1
+    end
+end
