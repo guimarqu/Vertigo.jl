@@ -64,6 +64,7 @@ function dantzig_wolfe_decomposition(
     model::JuMP.Model, dw_annotation;
     optimizer=nothing
 )
+    _check_constraint_types(model)
     master_vars = _master_variables(model, dw_annotation)
     sp_vars_partition = _partition_subproblem_variables(
         model, dw_annotation
@@ -257,6 +258,35 @@ function dantzig_wolfe_decomposition(
     decomp.original_fingerprint = _model_fingerprint(JuMP.backend(model))
 
     return (decomp, sp_id_map)
+end
+
+const _VariableDomain = Union{
+    MOI.GreaterThan{Float64},MOI.LessThan{Float64},MOI.EqualTo{Float64},
+    MOI.ZeroOne,MOI.Integer
+}
+const _ScalarSet = Union{
+    MOI.GreaterThan{Float64},MOI.LessThan{Float64},MOI.EqualTo{Float64},
+    MOI.Interval{Float64}
+}
+
+_is_supported(::Type{JuMP.VariableRef}, S) = S <: _VariableDomain
+_is_supported(::Type{JuMP.AffExpr}, S) = S <: _ScalarSet
+_is_supported(_, _) = false
+
+# The decomposition copies the bounds and the integrality of the variables, and
+# the scalar affine rows. Anything else, such as a semicontinuous domain, would
+# be lost.
+function _check_constraint_types(model)
+    for (F, S) in JuMP.list_of_constraint_types(model)
+        if !_is_supported(F, S)
+            constr = first(JuMP.all_constraints(model, F, S))
+            throw(ArgumentError(
+                "@dantzig_wolfe does not support the constraint $constr, of " *
+                "type $F in $S."
+            ))
+        end
+    end
+    return
 end
 
 # A subproblem constraint is copied with the terms of its subproblem's
