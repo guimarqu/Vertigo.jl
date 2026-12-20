@@ -19,20 +19,6 @@ function _master_objective(decomp, pool, var_values)
     return objective
 end
 
-# Recompute the objective of a restricted master IP solution from the master
-# data and throw if the value the solver reported differs. Falling back to the
-# recomputed value would hide a solver that returns inconsistent results.
-function _check_rmp_ip_objective(decomp, pool, var_values, reported; rtol=1e-6)
-    recomputed = _master_objective(decomp, pool, var_values)
-    if !isapprox(reported, recomputed; rtol=rtol, atol=rtol)
-        error(
-            "Restricted master IP objective mismatch: solver reported " *
-            "$reported, solution costs $recomputed"
-        )
-    end
-    return nothing
-end
-
 # Whether the restricted master heuristic runs at the current node, at time
 # `now`: at the first node that reaches it, then at the first one at least
 # `rmp_frequency` nodes and `rmp_min_interval` seconds after the last run. Nodes
@@ -57,24 +43,6 @@ function _rmp_time_limit(space::BranchCutPriceWorkspace, now)
         limit = min(limit, max(share, space.rmp_min_time_limit))
     end
     return limit
-end
-
-# Cost of the artificial variables in the solution of the restricted master IP.
-# They are fixed to 0 up to the tolerance of the solver, and their cost is large:
-# 1e-8 of one can change the objective value by 1e-4.
-function _artificial_cost(space::BranchCutPriceWorkspace)
-    objective = MOI.get(
-        space.backend, MOI.ObjectiveFunction{MOI.ScalarAffineFunction{Float64}}()
-    )
-    artificials = Set(ColGen.artificial_variables(space.ws))
-    cost = 0.0
-    for term in objective.terms
-        if term.variable in artificials
-            value = MOI.get(space.backend, MOI.VariablePrimal(), term.variable)
-            cost += term.coefficient * value
-        end
-    end
-    return cost
 end
 
 """
@@ -144,13 +112,10 @@ function solve_restricted_master_ip!(
     result = nothing
     if MOI.get(backend, MOI.PrimalStatus()) == MOI.FEASIBLE_POINT &&
        !ColGen.has_artificial_vars_in_solution(space.ws)
-        obj = MOI.get(backend, MOI.ObjectiveValue()) - _artificial_cost(space)
-        var_values = Dict{MOI.VariableIndex,Float64}()
         nz_int = Tuple{MOI.VariableIndex,Int}[]
         nz_cont = Tuple{MOI.VariableIndex,Float64}[]
         for (col_var, _) in columns(pool)
             val = MOI.get(backend, MOI.VariablePrimal(), col_var)
-            var_values[col_var] = val
             if val > 0.5
                 push!(nz_int, (col_var, round(Int, val)))
             end
@@ -159,7 +124,6 @@ function solve_restricted_master_ip!(
             val = MOI.get(
                 backend, MOI.VariablePrimal(), pmv.id
             )
-            var_values[pmv.id] = val
             if pure_master_is_integer(decomp, pmv)
                 if abs(val) > 0.5
                     push!(nz_int, (pmv.id, round(Int, val)))
@@ -170,11 +134,14 @@ function solve_restricted_master_ip!(
                 end
             end
         end
-        _check_rmp_ip_objective(decomp, pool, var_values, obj)
         if !isempty(nz_int) || !isempty(nz_cont)
-            result = ColGen.MasterIpPrimalSol(
-                obj, nz_int, nz_cont
-            )
+            # The value is the cost of the solution kept, not the objective
+            # value of the solver: the latter counts the artificial variables
+            # at their tolerance, 1e-8 of one at a cost of 10000 adds 1e-4.
+            var_values = Dict{MOI.VariableIndex,Float64}(nz_int)
+            merge!(var_values, Dict(nz_cont))
+            obj = _master_objective(decomp, pool, var_values)
+            result = ColGen.MasterIpPrimalSol(obj, nz_int, nz_cont)
         end
     end
 

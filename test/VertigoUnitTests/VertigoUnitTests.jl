@@ -22,7 +22,7 @@ using Vertigo.Branching: find_fractional_variables,
     BranchingCandidate, MostFractionalRule, LeastFractionalRule,
     select_candidates, MostFractionalBranching, select_branching_variable,
     bp_master_model, most_fractional_original_variable
-using Vertigo.BranchCutPrice: _check_rmp_ip_objective, solve_restricted_master_ip!,
+using Vertigo.BranchCutPrice: _master_objective, solve_restricted_master_ip!,
     _rmp_time_limit, _is_rmp_heuristic_due
 
 # ────────────────────────────────────────────────────────────────────────────────────────
