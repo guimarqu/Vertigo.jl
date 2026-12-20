@@ -231,7 +231,8 @@ function test_branch_and_price()
     function set_master_lp_values!(root, values)
         root.user_data.cg_output = Vertigo.ColGen.ColGenOutput(
             Vertigo.ColGen.optimal, root.dual_bound, root.dual_bound, nothing,
-            MasterPrimalSolution(PrimalMoiSolution(root.dual_bound, values))
+            MasterPrimalSolution(PrimalMoiSolution(root.dual_bound, values)),
+            true
         )
     end
 

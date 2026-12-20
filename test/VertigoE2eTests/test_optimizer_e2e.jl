@@ -122,11 +122,10 @@ end
 
 # The master LP is worth 22.5 and the integer optimum 23, from an LP and an IP
 # over all the feasible columns, listed exhaustively.
-function _fractional_master_model()
+function _fractional_master_model(; model = Model())
     cost = [7.0 4 8 2 6; 4 9 6 3 4]
     weight = [2.0 1 2 5 2; 1 3 5 4 4]
     capacity = [6.0, 9.0]
-    model = Model()
     @variable(model, x[k in 1:2, t in 1:5], Bin)
     @constraint(model, assign[t in 1:5], sum(x[k, t] for k in 1:2) == 1)
     @constraint(model, knapsack[k in 1:2],
