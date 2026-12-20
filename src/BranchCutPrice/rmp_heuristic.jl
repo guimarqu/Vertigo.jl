@@ -59,6 +59,24 @@ function _rmp_time_limit(space::BranchCutPriceWorkspace, now)
     return limit
 end
 
+# Cost of the artificial variables in the solution of the restricted master IP.
+# They are fixed to 0 up to the tolerance of the solver, and their cost is large:
+# 1e-8 of one can change the objective value by 1e-4.
+function _artificial_cost(space::BranchCutPriceWorkspace)
+    objective = MOI.get(
+        space.backend, MOI.ObjectiveFunction{MOI.ScalarAffineFunction{Float64}}()
+    )
+    artificials = Set(ColGen.artificial_variables(space.ws))
+    cost = 0.0
+    for term in objective.terms
+        if term.variable in artificials
+            value = MOI.get(space.backend, MOI.VariablePrimal(), term.variable)
+            cost += term.coefficient * value
+        end
+    end
+    return cost
+end
+
 """
     solve_restricted_master_ip!(space, cg_output, time_limit)
 
@@ -126,7 +144,7 @@ function solve_restricted_master_ip!(
     result = nothing
     if MOI.get(backend, MOI.PrimalStatus()) == MOI.FEASIBLE_POINT &&
        !ColGen.has_artificial_vars_in_solution(space.ws)
-        obj = MOI.get(backend, MOI.ObjectiveValue())
+        obj = MOI.get(backend, MOI.ObjectiveValue()) - _artificial_cost(space)
         var_values = Dict{MOI.VariableIndex,Float64}()
         nz_int = Tuple{MOI.VariableIndex,Int}[]
         nz_cont = Tuple{MOI.VariableIndex,Float64}[]
