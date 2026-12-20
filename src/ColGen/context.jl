@@ -778,6 +778,15 @@ function new_phase_output(
     else
         _has_artificial_vars_in_solution(ws, primal_sol; tol=RC_IMPROVING_TOL)
     end
+    # The time limit can make any phase the last one. Phase 0 proves nothing
+    # while artificial variables are left. Phase 1 can only prove infeasibility,
+    # and its dual bound is not one on the original objective.
+    if phase isa Phase0 && has_art
+        converged = false
+    elseif phase isa Phase1
+        converged = converged && has_art
+        inc_dual_bound = nothing
+    end
     ip_pruned_flag = _dual_bound_dominated(
         ws, inc_dual_bound, ws.ip_primal_bound
     )
