@@ -180,10 +180,29 @@ function test_setup_variable_builder()
         conv_ub = MOI.ConstraintIndex{MOI.ScalarAffineFunction{Float64},MOI.LessThan{Float64}}(2)
         builder = DWReformulationBuilder{Int}(minimize=true)
         add_subproblem!(builder, sp_id, 0.0, 0.0, 3.0)
+        add_sp_variable!(builder, sp_id, MOI.VariableIndex(1), 1.0)
+        add_sp_variable!(builder, sp_id, MOI.VariableIndex(2), 1.0)
         add_setup_variable!(builder, sp_id, MOI.VariableIndex(1), conv_lb, conv_ub)
         @test_throws "already has a setup variable" add_setup_variable!(
             builder, sp_id, MOI.VariableIndex(2), conv_lb, conv_ub
         )
+    end
+    @testset "[setup_variable] a variable that was not added is rejected" begin
+        sp_id = PricingSubproblemId(1)
+        conv_lb = MOI.ConstraintIndex{MOI.ScalarAffineFunction{Float64},MOI.GreaterThan{Float64}}(1)
+        conv_ub = MOI.ConstraintIndex{MOI.ScalarAffineFunction{Float64},MOI.LessThan{Float64}}(2)
+        builder = DWReformulationBuilder{Int}(minimize=true)
+        add_subproblem!(builder, sp_id, 0.0, 0.0, 3.0)
+        add_subproblem!(builder, PricingSubproblemId(2), 0.0, 0.0, 3.0)
+        # The same index in another subproblem is another variable.
+        add_sp_variable!(builder, PricingSubproblemId(2), MOI.VariableIndex(1), 1.0)
+        @test_throws "is not in subproblem" add_setup_variable!(
+            builder, sp_id, MOI.VariableIndex(1), conv_lb, conv_ub
+        )
+        # The rejected call leaves the builder as it was.
+        add_sp_variable!(builder, sp_id, MOI.VariableIndex(1), 1.0)
+        add_setup_variable!(builder, sp_id, MOI.VariableIndex(1), conv_lb, conv_ub)
+        @test has_setup_variable(build(builder), sp_id)
     end
 end
 
