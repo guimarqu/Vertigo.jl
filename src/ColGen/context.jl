@@ -121,6 +121,16 @@ Base.@kwdef mutable struct SubgradientState
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────
+# PHASE 0, held by the workspace; the other phases are below
+# ────────────────────────────────────────────────────────────────────────────────────────
+
+struct Phase0
+    artificial_var_cost::Float64
+    convexity_artificial_var_cost::Float64
+    Phase0(ac=10000.0, cc=10000.0) = new(ac, cc)
+end
+
+# ────────────────────────────────────────────────────────────────────────────────────────
 # COLGEN WORKSPACE
 # ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -143,6 +153,9 @@ mutable struct ColGenWorkspace{D<:AbstractDecomposition}
     eq_art_vars::Dict{TaggedCI,Tuple{MOI.VariableIndex,MOI.VariableIndex}}
     leq_art_vars::Dict{TaggedCI,MOI.VariableIndex}
     geq_art_vars::Dict{TaggedCI,MOI.VariableIndex}
+    # Phase 0 whose costs the artificial variables have, `nothing` when they have
+    # the ones of Phase 1 or when their costs are unknown.
+    artificial_cost_phase::Union{Nothing,Phase0}
     ip_incumbent::Union{Nothing,MasterIpPrimalSol}
     ip_primal_bound::Union{Nothing,Float64}
     branching_constraints::Vector{ActiveBranchingConstraint}
@@ -195,6 +208,7 @@ function ColGenWorkspace(
     return ColGenWorkspace(
         decomp, pool,
         eq_art_vars, leq_art_vars, geq_art_vars,
+        nothing,
         nothing, nothing,
         ActiveBranchingConstraint[], ActiveRobustCut[],
         config.smoothing_alpha, config.max_cg_iterations,
@@ -301,12 +315,6 @@ struct SubgradientPhase
     max_iterations::Int
 end
 
-struct Phase0
-    artificial_var_cost::Float64
-    convexity_artificial_var_cost::Float64
-    Phase0(ac=10000.0, cc=10000.0) = new(ac, cc)
-end
-
 struct Phase1 end   # Minimise sum of artificial variables (feasibility)
 struct Phase2 end   # Optimise original objective, no artificial variables
 
@@ -361,76 +369,91 @@ function _remove_artificial_vars!(ws::ColGenWorkspace)
     return nothing
 end
 
-function setup_reformulation!(ws::ColGenWorkspace, phase::Phase0)
-    model = master_model(ws.decomp)
-    _choose_simplex_from_basis!(model)
-    # Artificial variables left by a previous run are replaced, not stacked.
-    _remove_artificial_vars!(ws)
+# The master rows that get an artificial variable in Phase 0, with its cost.
+# Without one, a branching constraint that no column of the pool satisfies makes
+# the master LP infeasible before pricing can generate the columns it needs.
+function _rows_with_artificial_vars(ws::ColGenWorkspace, phase::Phase0)
     sense = is_minimization(ws.decomp) ? 1 : -1
     cost = sense * phase.artificial_var_cost
     convexity_cost = sense * phase.convexity_artificial_var_cost
+    rows = Tuple{TaggedCI,Float64}[]
+    for (row, _rhs) in coupling_constraints(ws.decomp)
+        push!(rows, (row, cost))
+    end
+    for bc in ws.branching_constraints
+        push!(rows, (bc.constraint_index, cost))
+    end
+    for (_sp_id, row) in convexity_ub_pairs(ws.decomp)
+        push!(rows, (row, convexity_cost))
+    end
+    for (_sp_id, row) in convexity_lb_pairs(ws.decomp)
+        push!(rows, (row, convexity_cost))
+    end
+    return rows
+end
 
-    # Artificial variables for coupling and branching constraints. Without one,
-    # a branching constraint that no column of the pool satisfies makes the
-    # master LP infeasible before pricing can generate the columns it needs.
-    coupling_ids = (cstr_id for (cstr_id, _rhs) in coupling_constraints(ws.decomp))
-    branching_ids = (bc.constraint_index for bc in ws.branching_constraints)
-    for cstr_id in Iterators.flatten((coupling_ids, branching_ids))
-        kind = cstr_id.kind
-        if kind == SAF_EQ || kind == VI_EQ
-            s_pos = add_variable!(model;
-                lower_bound = 0.0,
-                constraint_coeffs = Dict(cstr_id => 1.0),
-                objective_coeff = cost,
-                name = "s_pos[$(cstr_id.value)]"
-            )
-            s_neg = add_variable!(model;
-                lower_bound = 0.0,
-                constraint_coeffs = Dict(cstr_id => -1.0),
-                objective_coeff = cost,
-                name = "s_neg[$(cstr_id.value)]"
-            )
-            ws.eq_art_vars[cstr_id] = (s_pos, s_neg)
-        elseif kind == SAF_GEQ || kind == VI_GEQ
-            s_pos = add_variable!(model;
-                lower_bound = 0.0,
-                constraint_coeffs = Dict(cstr_id => 1.0),
-                objective_coeff = cost,
-                name = "s_geq[$(cstr_id.value)]"
-            )
-            ws.geq_art_vars[cstr_id] = s_pos
-        else  # LEQ
-            s_neg = add_variable!(model;
-                lower_bound = 0.0,
-                constraint_coeffs = Dict(cstr_id => -1.0),
-                objective_coeff = cost,
-                name = "s_leq[$(cstr_id.value)]"
-            )
-            ws.leq_art_vars[cstr_id] = s_neg
+function _has_artificial_var(ws::ColGenWorkspace, row::TaggedCI)
+    return haskey(ws.eq_art_vars, row) || haskey(ws.leq_art_vars, row) ||
+        haskey(ws.geq_art_vars, row)
+end
+
+function _add_artificial_var!(ws::ColGenWorkspace, row::TaggedCI, cost)
+    add!(coefficient, name) = add_variable!(
+        master_model(ws.decomp);
+        lower_bound = 0.0,
+        constraint_coeffs = Dict(row => coefficient),
+        objective_coeff = cost,
+        name = "$name[$(row.value)]"
+    )
+    if row.kind == SAF_EQ || row.kind == VI_EQ
+        ws.eq_art_vars[row] = (add!(1.0, "s_pos"), add!(-1.0, "s_neg"))
+    elseif row.kind == SAF_GEQ || row.kind == VI_GEQ
+        ws.geq_art_vars[row] = add!(1.0, "s_geq")
+    else  # LEQ
+        ws.leq_art_vars[row] = add!(-1.0, "s_leq")
+    end
+    return nothing
+end
+
+# Delete the artificial variables whose row is not in `live_rows`: the row was a
+# branching constraint, and it left the master. MOI never reuses the index of a
+# deleted row, so an index in `live_rows` is still the same row.
+function _remove_stale_artificial_vars!(ws::ColGenWorkspace, live_rows)
+    model = master_model(ws.decomp)
+    for row in setdiff(keys(ws.eq_art_vars), live_rows)
+        s_pos, s_neg = pop!(ws.eq_art_vars, row)
+        MOI.delete(model, s_pos)
+        MOI.delete(model, s_neg)
+    end
+    for art_vars in (ws.leq_art_vars, ws.geq_art_vars)
+        for row in setdiff(keys(art_vars), live_rows)
+            MOI.delete(model, pop!(art_vars, row))
         end
     end
+    return nothing
+end
 
-    # Artificial variables for convexity constraints (LessThan UB)
-    for (sp_id, cstr_idx) in convexity_ub_pairs(ws.decomp)
-        s_neg = add_variable!(model;
-            lower_bound = 0.0,
-            constraint_coeffs = Dict(cstr_idx => -1.0),
-            objective_coeff = convexity_cost,
-            name = "s_conv_ub[$(sp_id)]"
-        )
-        ws.leq_art_vars[cstr_idx] = s_neg
+# Most rows are the same from one run to the next: keep their artificial
+# variables, unless Phase 1 changed the costs.
+function _update_artificial_vars!(ws::ColGenWorkspace, phase::Phase0)
+    if ws.artificial_cost_phase != phase
+        _remove_artificial_vars!(ws)
     end
+    rows = _rows_with_artificial_vars(ws, phase)
+    _remove_stale_artificial_vars!(ws, Set(first.(rows)))
+    for (row, cost) in rows
+        if !_has_artificial_var(ws, row)
+            _add_artificial_var!(ws, row, cost)
+        end
+    end
+    ws.artificial_cost_phase = phase
+    return nothing
+end
 
-    # Artificial variables for convexity constraints (GreaterThan LB)
-    for (sp_id, cstr_idx) in convexity_lb_pairs(ws.decomp)
-        s_pos = add_variable!(model;
-            lower_bound = 0.0,
-            constraint_coeffs = Dict(cstr_idx => 1.0),
-            objective_coeff = convexity_cost,
-            name = "s_conv_lb[$(sp_id)]"
-        )
-        ws.geq_art_vars[cstr_idx] = s_pos
-    end
+function setup_reformulation!(ws::ColGenWorkspace, phase::Phase0)
+    model = master_model(ws.decomp)
+    _choose_simplex_from_basis!(model)
+    _update_artificial_vars!(ws, phase)
 
     # Relax integrality: delete Integer constraints
     integer_constraints = MOI.get(
@@ -466,6 +489,7 @@ function setup_reformulation!(ws::ColGenWorkspace, ::Phase1)
     model = master_model(ws.decomp)
     obj_type = MOI.ObjectiveFunction{MOI.ScalarAffineFunction{Float64}}()
     sense = is_minimization(ws.decomp) ? 1.0 : -1.0
+    ws.artificial_cost_phase = nothing
 
     for (col_var, _) in columns(ws.pool)
         MOI.modify(model, obj_type, MOI.ScalarCoefficientChange(col_var, 0.0))
@@ -495,7 +519,8 @@ teardown_reformulation!(::ColGenWorkspace, ::Union{Phase0,Phase2}) = nothing
 
 # Phase 1 zeroed the original costs: restore them, whatever comes next —
 # Phase 2, the end of the run, or the next run. The artificial variables keep
-# their Phase 1 cost: the next Phase 0 or Phase 2 deletes them.
+# their Phase 1 cost: the next Phase 0 or Phase 2 deletes them, the first one
+# because `artificial_cost_phase` is `nothing`.
 function teardown_reformulation!(ws::ColGenWorkspace, ::Phase1)
     model = master_model(ws.decomp)
     obj_type = MOI.ObjectiveFunction{MOI.ScalarAffineFunction{Float64}}()
