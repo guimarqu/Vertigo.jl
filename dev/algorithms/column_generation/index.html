@@ -18,7 +18,7 @@ end
 config = ColGenConfig(silent = true, max_cg_iterations = 5)
 set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
 optimize!(model)
-(termination_status(model), objective_bound(model))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(MathOptInterface.ITERATION_LIMIT, -42.99999999999998)</code></pre><p>Without the limit, the same model converges with <span>$z_{MLP} = z_{DB} = 63$</span>:</p><pre><code class="language-julia hljs">model = VertigoDoc.gap_model(data)
+(termination_status(model), objective_bound(model))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(MathOptInterface.ITERATION_LIMIT, -43.0)</code></pre><p>Without the limit, the same model converges with <span>$z_{MLP} = z_{DB} = 63$</span>:</p><pre><code class="language-julia hljs">model = VertigoDoc.gap_model(data)
 decomposition, _ = @dantzig_wolfe model begin
     x[k, _] =&gt; subproblem(k)
     assign[_] =&gt; master()
