@@ -555,12 +555,15 @@ function setup_reformulation!(ws::ColGenWorkspace, phase::Phase0)
     for ci in binary_constraints
         var_idx = MOI.get(model, MOI.ConstraintFunction(), ci)
         MOI.delete(model, ci)
+        # A fixed variable accepts no other bound.
+        eq_ci = MOI.ConstraintIndex{MOI.VariableIndex,MOI.EqualTo{Float64}}(var_idx.value)
+        is_fixed = MOI.is_valid(model, eq_ci)
         ub_ci = MOI.ConstraintIndex{MOI.VariableIndex,MOI.LessThan{Float64}}(var_idx.value)
-        if !MOI.is_valid(model, ub_ci)
+        if !is_fixed && !MOI.is_valid(model, ub_ci)
             MOI.add_constraint(model, var_idx, MOI.LessThan(1.0))
         end
         lb_ci = MOI.ConstraintIndex{MOI.VariableIndex,MOI.GreaterThan{Float64}}(var_idx.value)
-        if !MOI.is_valid(model, lb_ci)
+        if !is_fixed && !MOI.is_valid(model, lb_ci)
             MOI.add_constraint(model, var_idx, MOI.GreaterThan(0.0))
         end
     end

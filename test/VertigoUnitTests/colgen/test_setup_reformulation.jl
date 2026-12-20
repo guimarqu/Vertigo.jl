@@ -444,7 +444,27 @@ end
 # Entry point
 # ──────────────────────────────────────────────────────────────────
 
+function test_setup_reformulation_phase0_fixed_binary()
+    @testset "[setup_reformulation] phase 0 relaxes a fixed binary variable" begin
+        ws, _ = build_phase_test_context()
+        model = master_model(ws.decomp)
+        # A binary master variable that `fix` set to 1.
+        w = MOI.add_variable(model)
+        MOI.add_constraint(model, w, MOI.ZeroOne())
+        MOI.add_constraint(model, w, MOI.EqualTo(1.0))
+
+        Vertigo.ColGen.setup_reformulation!(ws, Phase0())
+
+        zero_one = MOI.ConstraintIndex{MOI.VariableIndex,MOI.ZeroOne}(w.value)
+        @test !MOI.is_valid(model, zero_one)
+        lb, ub = MOI.Utilities.get_bounds(model, Float64, w)
+        @test lb ≈ 1.0 atol=1e-10
+        @test ub ≈ 1.0 atol=1e-10
+    end
+end
+
 function test_setup_reformulation()
+    test_setup_reformulation_phase0_fixed_binary()
     test_setup_reformulation_phase0_relaxes_integrality()
     test_setup_reformulation_phase0_relaxes_branching_constraint()
     test_setup_reformulation_phase0_simplex_strategy()
