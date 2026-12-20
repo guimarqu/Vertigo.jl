@@ -23,6 +23,7 @@ function subproblem_variable_is_integer end
 function subproblem_fixed_cost end
 function convexity_bounds end
 function has_setup_variable end
+function setup_variable end
 function nb_subproblem_multiplicity end
 
 # ── Pure master variable queries ──────────────────────────────────────────────

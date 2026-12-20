@@ -94,6 +94,8 @@ function convexity_bounds(d::DWReformulation, sp_id)
     return (sp.convexity_lb, sp.convexity_ub)
 end
 
+setup_variable(d::DWReformulation, sp_id) = d.subproblems[sp_id].setup_variable
+
 function has_setup_variable(d::DWReformulation, sp_id)
     return !isnothing(d.subproblems[sp_id].setup_variable)
 end
