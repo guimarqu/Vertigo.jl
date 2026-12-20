@@ -22,9 +22,27 @@ Cheap to construct, copy, and compare.
 - `node_limit::Int`: Maximum nodes to explore (default: 10000).
 - `tol::Float64`: Numerical tolerance (default: 1e-6).
 - `rmp_time_limit::Float64`: Time limit in seconds for restricted master
-  IP heuristic at each node (default: 60.0).
-- `rmp_heuristic::Bool`: Run the restricted master IP heuristic at each
-  node to find feasible solutions (default: true).
+  IP heuristic, each time it runs (default: 60.0).
+- `rmp_time_ratio::Float64`: Time limit of each run of that heuristic, as a
+  share of the time branch-cut-and-price has spent since the previous run, or
+  since the start of the search for the first one (default: 0.15). This limit is
+  at least `rmp_min_time_limit` and at most `rmp_time_limit`. `Inf` leaves
+  `rmp_time_limit` alone. A value that is not positive throws an
+  `ArgumentError`.
+- `rmp_min_time_limit::Float64`: Seconds that `rmp_time_ratio` always leaves to
+  a run of that heuristic (default: 1.0). `rmp_time_limit` wins if it is
+  smaller. A negative value throws an `ArgumentError`.
+- `rmp_heuristic::Bool`: Run the restricted master IP heuristic to find
+  feasible solutions (default: true).
+- `rmp_frequency::Int`: Run that heuristic at the root, then every
+  `rmp_frequency` nodes (default: 10). Two neighbouring nodes have almost the
+  same columns, so running it at each of them, with 1, mostly repeats the same
+  work. It also runs at a node that cannot be branched, where only a better
+  solution can close the node. A value below 1 throws an `ArgumentError`.
+- `rmp_min_interval::Float64`: Minimum number of seconds between the end of a
+  run of that heuristic and the next one, on top of `rmp_frequency` (default:
+  5.0). It keeps the heuristic from taking most of the time when the nodes are
+  fast. A negative value throws an `ArgumentError`.
 - `separator`: Robust cut separator (default: `nothing`).
 - `max_cut_rounds::Int`: Maximum cut separation rounds per node
   (default: 0).
@@ -66,7 +84,11 @@ struct BranchCutPriceConfig
     node_limit::Int
     tol::Float64
     rmp_time_limit::Float64
+    rmp_time_ratio::Float64
+    rmp_min_time_limit::Float64
     rmp_heuristic::Bool
+    rmp_frequency::Int
+    rmp_min_interval::Float64
     time_limit::Float64
     separator::Union{Nothing,AbstractCutSeparator}
     max_cut_rounds::Int
@@ -83,7 +105,11 @@ struct BranchCutPriceConfig
         node_limit::Int = 10_000,
         tol::Float64 = 1e-6,
         rmp_time_limit::Float64 = 60.0,
+        rmp_time_ratio::Float64 = 0.15,
+        rmp_min_time_limit::Float64 = 1.0,
         rmp_heuristic::Bool = true,
+        rmp_frequency::Int = 10,
+        rmp_min_interval::Float64 = 5.0,
         time_limit::Float64 = Inf,
         separator::Union{Nothing,AbstractCutSeparator} = nothing,
         max_cut_rounds::Int = 0,
@@ -95,9 +121,22 @@ struct BranchCutPriceConfig
         initial_solution = nothing,
         primal_heuristic::Union{Nothing,Function} = nothing
     )
+        if rmp_frequency < 1
+            throw(ArgumentError("rmp_frequency must be at least 1, got $rmp_frequency"))
+        end
+        if !(rmp_time_ratio > 0)
+            throw(ArgumentError("rmp_time_ratio must be positive, got $rmp_time_ratio"))
+        end
+        if !(rmp_min_time_limit >= 0)
+            throw(ArgumentError("rmp_min_time_limit must not be negative, got $rmp_min_time_limit"))
+        end
+        if !(rmp_min_interval >= 0)
+            throw(ArgumentError("rmp_min_interval must not be negative, got $rmp_min_interval"))
+        end
         new(colgen, cg_log_level, strategy, node_limit, tol,
-            rmp_time_limit, rmp_heuristic, time_limit, separator, max_cut_rounds,
-            min_gap_improvement, branching_strategy,
-            log_level, dot_file, initial_solution, primal_heuristic)
+            rmp_time_limit, rmp_time_ratio, rmp_min_time_limit,
+            rmp_heuristic, rmp_frequency, rmp_min_interval, time_limit,
+            separator, max_cut_rounds, min_gap_improvement,
+            branching_strategy, log_level, dot_file, initial_solution, primal_heuristic)
     end
 end

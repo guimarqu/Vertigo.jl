@@ -175,7 +175,7 @@ function test_branch_and_price()
             2, 2, [1.0 2.0; 3.0 4.0], [1.0 1.0; 1.0 1.0], [2.0, 2.0]
         )
         space = BranchCutPriceWorkspace(
-            build_gap_decomp(inst), BranchCutPriceConfig()
+            build_gap_decomp(inst), BranchCutPriceConfig(rmp_heuristic = false)
         )
         root = Vertigo.TreeSearch.new_root(space)
         root.dual_bound = bound

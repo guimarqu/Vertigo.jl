@@ -59,7 +59,13 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     node_limit::Int
     tol::Float64
     rmp_time_limit::Float64
+    rmp_time_ratio::Float64
+    rmp_min_time_limit::Float64
     rmp_heuristic::Bool
+    rmp_frequency::Int
+    rmp_min_interval::Float64
+    next_rmp_node::Int     # first node count at which the heuristic runs again
+    last_rmp_end::Float64  # `time()` at the end of its last run, or at the start
     time_limit::Float64
     deadline::Float64      # absolute `time()` of the end of the search
     separator::S
@@ -120,7 +126,13 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         config.node_limit,
         config.tol,
         config.rmp_time_limit,
+        config.rmp_time_ratio,
+        config.rmp_min_time_limit,
         config.rmp_heuristic,
+        config.rmp_frequency,
+        config.rmp_min_interval,
+        1,
+        time(),
         config.time_limit,
         Inf,
         config.separator,
@@ -251,6 +263,7 @@ function TreeSearch.branch!(space::BranchCutPriceWorkspace, node)
             # The projection is integral but the columns are not: no
             # branching rule applies yet, and the node bound is not closed.
             space.unbranchable_node_bounds[node.id] = node.dual_bound
+            _run_rmp_heuristic_at_unbranchable_node!(space, node.user_data.cg_output)
         end
     end
     if result.status == all_integral || result.status == node_infeasible
@@ -401,6 +414,7 @@ already run.
 """
 function run_branch_and_price(ws::BranchCutPriceWorkspace)
     _claim_for_run!(ws)
+    ws.last_rmp_end = time()
     ws.deadline = time() + ws.time_limit
     ColGen.set_deadline!(ws.ws, ws.deadline)
     evaluator = BPEvaluator()
