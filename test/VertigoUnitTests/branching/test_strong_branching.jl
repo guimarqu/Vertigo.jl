@@ -235,6 +235,39 @@ function test_multi_phase_sb_selects_variable()
     end
 end
 
+# Machine 2 takes tasks 3 and 4 or task 3 alone, the only sets that leave a load
+# of 9 or less on machine 1. The costs are 35 + 28 + 39 + 15 = 117 and 137
+# thousands. The LP probes meet a variable with both branches infeasible in the
+# restricted master, which lacks the columns of these solutions.
+function test_multi_phase_sb_missing_columns()
+    @testset "[strong_branching] missing columns do not prove infeasibility" begin
+        cost = [35000 28000 15000 35000; 18000 35000 39000 15000]
+        weight = [1 3 6 4; 5 5 3 4]
+        capacity = [9, 7]
+        model = Model(HiGHS.Optimizer)
+        set_silent(model)
+        @variable(model, x[k in 1:2, t in 1:4], Bin)
+        @constraint(model, assign[t in 1:4], sum(x[k, t] for k in 1:2) == 1)
+        @constraint(
+            model, knapsack[k in 1:2],
+            sum(weight[k, t] * x[k, t] for t in 1:4) <= capacity[k]
+        )
+        @objective(model, Min, sum(cost .* x))
+        decomp, _ = @dantzig_wolfe model begin
+            x[k, _] => subproblem(k)
+            assign[_] => master()
+            knapsack[k] => subproblem(k)
+        end
+        config = BranchCutPriceConfig(
+            branching_strategy=Vertigo.MultiPhaseStrongBranching(),
+            rmp_heuristic=false
+        )
+        output = run_branch_and_price(BranchCutPriceWorkspace(decomp, config))
+        @test output.status == Vertigo.OPTIMAL
+        @test output.incumbent.obj_value ≈ 117000 rtol=1e-6
+    end
+end
+
 # ────────────────────────────────────────────────────────────────
 # Entry point
 # ────────────────────────────────────────────────────────────────
@@ -250,4 +283,5 @@ function test_strong_branching()
     test_multi_phase_sb_e2e()
     test_multi_phase_sb_e2e_2_machines_5_tasks()
     test_multi_phase_sb_selects_variable()
+    test_multi_phase_sb_missing_columns()
 end

@@ -214,7 +214,7 @@ function _eval_candidate(
     restore_basis!(space.backend, parent_basis)
     result = probe_candidate(bctx, phase, space, c, parent_lp)
 
-    if result.left.is_infeasible &&
+    if proves_infeasibility(phase) && result.left.is_infeasible &&
        result.right.is_infeasible
         on_both_infeasible(bctx, phase, idx, c)
         return nothing
