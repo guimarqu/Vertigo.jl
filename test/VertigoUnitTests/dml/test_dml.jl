@@ -336,6 +336,41 @@ function test_dml_unassigned_constraints()
     end
 end
 
+function test_dml_unsupported_constraint_types()
+    for (name, add!) in [
+        ("semicontinuous", w -> @constraint(owner_model(w), w in Semicontinuous(2, 4))),
+        ("semi-integer", w -> @constraint(owner_model(w), w in Semiinteger(2, 4))),
+    ]
+        @testset "[dml] a $name variable is rejected" begin
+            model = Model()
+            @variable(model, x[1:2], Bin)
+            @variable(model, w)
+            add!(w)
+            @constraint(model, cover, x[1] + x[2] + w >= 1)
+            @test_throws "does not support the constraint" (
+                @dantzig_wolfe model begin
+                    x[i] => subproblem(i)
+                    w => master()
+                    cover => master()
+                end
+            )
+        end
+    end
+    @testset "[dml] a vector constraint is rejected" begin
+        model = Model()
+        @variable(model, x[1:2], Bin)
+        @constraint(model, pair, x in SOS1())
+        @constraint(model, cover, x[1] + x[2] >= 1)
+        @test_throws "does not support the constraint" (
+            @dantzig_wolfe model begin
+                x[i] => subproblem(i)
+                pair => master()
+                cover => master()
+            end
+        )
+    end
+end
+
 function test_dml_ranged_master_constraint()
     @testset "[dml] a ranged master constraint is rejected" begin
         model = Model()
@@ -545,6 +580,7 @@ function test_dml()
     test_dml_solver_parameters()
     test_dml_subproblem_constraint_foreign_variable()
     test_dml_unassigned_constraints()
+    test_dml_unsupported_constraint_types()
     test_dml_ranged_master_constraint()
     test_dml_setup_variable()
     test_dml_subproblem_variable_integrality()
