@@ -146,6 +146,24 @@ function test_integer_objective_stop()
     end
 end
 
+function test_integer_objective_infeasible_subproblem()
+    @testset "[integer_objective] an infeasible subproblem ends phase 0" begin
+        ws = _integer_objective_workspace(MOI.MIN_SENSE)
+        # What an iteration returns when a subproblem is infeasible: the master
+        # LP solution, but no value, and the bound that says nothing.
+        output = Vertigo.ColGen.ColGenIterationOutput(
+            nothing, -Inf, 0, nothing, nothing, true,
+            MasterPrimalSolution(PrimalMoiSolution(2.5, Dict{MOI.VariableIndex,Float64}()))
+        )
+        @test Vertigo.ColGen.stop_colgen_phase(ws, Phase0(), output, -Inf, nothing, 2)
+        phase_output = Vertigo.ColGen.new_phase_output(
+            Vertigo.ColGen.ColGenPhaseOutput, ws, true, Phase0(),
+            Vertigo.ColGen.ExactStage(), output, 2, -Inf
+        )
+        @test phase_output.subproblem_infeasible
+    end
+end
+
 function test_integer_objective_check()
     solution(value) = Vertigo.ColGen.MasterIpPrimalSol(value, Tuple{MOI.VariableIndex,Int}[])
     @testset "[integer_objective] a solution that disproves it throws" begin
@@ -163,4 +181,5 @@ function test_integer_objective()
     test_integer_objective_deduction()
     test_integer_objective_stop()
     test_integer_objective_check()
+    test_integer_objective_infeasible_subproblem()
 end

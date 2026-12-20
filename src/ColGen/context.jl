@@ -654,7 +654,9 @@ function _do_bounds_meet(
         return true
     end
     primal_sol = output.master_lp_primal_sol
-    if !ws.integer_objective || isnothing(primal_sol) || isnothing(dual_bound)
+    # No master LP value: the iteration stopped on an infeasible subproblem.
+    if !ws.integer_objective || isnothing(primal_sol) || isnothing(dual_bound) ||
+            isnothing(output.master_lp_obj)
         return false
     end
     rounded_gap = tightest_bound(ws, output.master_lp_obj) -
