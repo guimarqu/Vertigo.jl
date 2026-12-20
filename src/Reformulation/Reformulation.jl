@@ -80,7 +80,6 @@ export column_nonzero_entries
 export compute_column_original_cost, compute_column_coupling_coefficients
 export compute_sp_reduced_costs, compute_column_reduced_cost
 export compute_dual_bound_pure_master_contribution, pure_master_lagrangian_value
-export pure_master_contribution_at_cost
 export compute_branching_column_coefficient, project_to_original
 
 end # module Reformulation

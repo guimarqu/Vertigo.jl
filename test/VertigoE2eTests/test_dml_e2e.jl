@@ -396,8 +396,6 @@ function test_dml_dual_bound_fixed_pure_master()
     end
 end
 
-# 1 <= x[1] + x[2] <= 2 written as two master constraints: the minimum of
-# x[1] + x[2] over binaries is 1.
 # `cover` needs both variables, so the optimum is 11000 + 24000. These costs are
 # above the one of an artificial variable: only Phase 1 proves feasibility.
 function test_dml_phase1_pure_master()
@@ -421,6 +419,8 @@ function test_dml_phase1_pure_master()
     end
 end
 
+# 1 <= x[1] + x[2] <= 2 written as two master constraints: the minimum of
+# x[1] + x[2] over binaries is 1.
 function test_dml_ranged_constraint_as_two_rows()
     @testset "[dml] ranged constraint written as two master constraints" begin
         model = Model(HiGHS.Optimizer)

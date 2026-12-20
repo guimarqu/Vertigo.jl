@@ -146,17 +146,9 @@ A reduced cost within 1e-6 of zero contributes nothing when the bound
 it points to is infinite.
 """
 function compute_dual_bound_pure_master_contribution(decomp::AbstractDecomposition, dual_values)
-    return pure_master_contribution_at_cost(
-        decomp, dual_values, y_var -> pure_master_cost(decomp, y_var)
-    )
-end
-
-# The same contribution when `cost(y_var)` is the cost of a pure master variable
-# in the master LP: Phase 1 of column generation does not use the original one.
-function pure_master_contribution_at_cost(decomp::AbstractDecomposition, dual_values, cost)
     contrib = 0.0
     for y_var in pure_master_variables(decomp)
-        rc_y = cost(y_var)
+        rc_y = pure_master_cost(decomp, y_var)
         for entry in pure_master_coupling_coefficients(decomp, y_var)
             rc_y -= entry.coefficient * dual_values(entry.constraint_id)
         end
