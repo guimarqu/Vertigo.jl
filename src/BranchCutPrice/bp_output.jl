@@ -16,6 +16,9 @@ Why a branch-and-price run ended.
   columns are not, and their bound is neither closed nor pruned by the
   incumbent. `best_dual_bound` covers them. A node or time limit takes
   precedence over it.
+- `SEARCH_INCOMPLETE`: the search strategy dropped nodes that could hold a
+  better solution (beam search). `best_dual_bound` covers them. Every other
+  status takes precedence over it.
 """
 @enum BPStatus begin
     OPTIMAL
@@ -23,6 +26,7 @@ Why a branch-and-price run ended.
     NODE_LIMIT
     TIME_LIMIT
     BRANCHING_INCOMPLETE
+    SEARCH_INCOMPLETE
 end
 
 """
@@ -63,6 +67,7 @@ function ColGen.moi_termination_status(output::BPOutput)
     elseif status == TIME_LIMIT
         return MOI.TIME_LIMIT
     end
-    # BRANCHING_INCOMPLETE: no MOI status says that no branching rule applies.
+    # BRANCHING_INCOMPLETE, SEARCH_INCOMPLETE: no MOI status says that no
+    # branching rule applies, or that the strategy dropped nodes.
     return MOI.OTHER_LIMIT
 end
