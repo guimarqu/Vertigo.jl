@@ -7,6 +7,7 @@ module Branching
 using MathOptInterface
 const MOI = MathOptInterface
 
+import HiGHS
 using Printf
 
 using ..Reformulation
@@ -20,6 +21,7 @@ include("branching_rules.jl")
 include("branching_strategy.jl")
 include("phases.jl")
 include("context.jl")
+include("lp_basis.jl")
 include("strong_branching.jl")
 include("lp_probe.jl")
 include("cg_probe.jl")

@@ -161,6 +161,7 @@ function run_sb_probe(
     max_cg_iterations::Int, parent_lp_obj::Float64
 )
     snapshot = _capture_probe_state(space.ws)
+    basis = capture_basis(space.backend)
     try
         before_probe(bctx, phase, candidate, :left)
         left = _run_one_direction(
@@ -171,6 +172,7 @@ function run_sb_probe(
         after_probe(bctx, phase, candidate, :left, left)
         # Restore state so the right probe starts clean.
         _restore_probe_state!(space.ws, snapshot)
+        restore_basis!(space.backend, basis)
         before_probe(bctx, phase, candidate, :right)
         right = _run_one_direction(
             space, candidate,

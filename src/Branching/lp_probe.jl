@@ -62,6 +62,7 @@ function probe_candidate(
     candidate::BranchingCandidate, parent_lp::Float64
 )
     snapshot = _capture_probe_state(space.ws)
+    basis = capture_basis(space.backend)
     try
         before_probe(bctx, phase, candidate, :left)
         left = _run_one_lp_direction(
@@ -71,6 +72,7 @@ function probe_candidate(
         after_probe(bctx, phase, candidate, :left, left)
         # Restore state so the right probe starts clean.
         _restore_probe_state!(space.ws, snapshot)
+        restore_basis!(space.backend, basis)
         before_probe(bctx, phase, candidate, :right)
         right = _run_one_lp_direction(
             space, candidate,
