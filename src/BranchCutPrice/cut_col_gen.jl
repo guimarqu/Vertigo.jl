@@ -13,6 +13,11 @@ struct CutColGenContext
     min_gap_improvement::Float64
 end
 
+# Whether column generation ended because pricing found no more columns. The cuts
+# are separated then, whether the dual bound proves the master LP value or not.
+_has_no_more_columns(status::ColGen.ColGenStatus) =
+    status == ColGen.optimal || status == ColGen.weak_dual_bound
+
 """
     stop_cutcolgen(ctx, round, nb_cuts, cg_status,
                    prev_lp, lp) -> Bool
@@ -31,7 +36,7 @@ function stop_cutcolgen(
 )::Bool
     round >= ctx.max_rounds && return true
     nb_cuts == 0 && return true
-    cg_status != ColGen.optimal && return true
+    _has_no_more_columns(cg_status) || return true
     isinf(prev_lp) && return false
     iszero(prev_lp) && return iszero(lp)
     improvement = abs(lp - prev_lp) / abs(prev_lp)

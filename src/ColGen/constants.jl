@@ -5,6 +5,10 @@
 const INTEGRALITY_TOL = 1e-5
 const RC_IMPROVING_TOL = 1e-6
 const LP_GAP_TOL = 1e-6
+# Relative gap from which column generation without a column to add ends with
+# `weak_dual_bound`. Exact pricing leaves a small one: its tolerance, times the
+# number of columns.
+const WEAK_DUAL_BOUND_RTOL = 1e-4
 # Distance above an integer within which a bound is still that integer. The noise
 # of a large bound grows with it.
 const INTEGER_OBJECTIVE_TOL = 1e-4

@@ -262,9 +262,10 @@ any (`has_values`). `raw_status` says how column generation ended:
 | `optimal` | the master LP is solved over all columns: ``z_{MLP} = z_{DB}``, up to the rounding with an [integer objective](@ref "Integer objective") |
 | `master_infeasible` | no combination of columns satisfies the master constraints, proved by the dual bound of Phase 1 |
 | `subproblem_infeasible` | a subproblem has no solution |
-| `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight. Also when neither a solution nor the infeasibility of the master could be proved |
+| `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight |
 | `time_limit` | the time limit reached; same |
 | `ip_pruned` | the bound reached the incumbent of the search tree |
+| `weak_dual_bound` | pricing found no more columns, but the dual bound proves neither the master LP value nor that the master is infeasible; check the bound that your pricing function returns |
 
 `termination_status` speaks of the model, not of the master LP: it is `OPTIMAL`
 only if the integer solution reaches the bound, and `OTHER_LIMIT` if column

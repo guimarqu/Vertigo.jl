@@ -412,7 +412,7 @@ const CGPhase = Union{SubgradientPhase,MasterLpPhase}
 struct ExactStage end
 struct NoStabilization end
 
-@enum ColGenStatus optimal master_infeasible subproblem_infeasible iteration_limit ip_pruned time_limit
+@enum ColGenStatus optimal master_infeasible subproblem_infeasible iteration_limit ip_pruned time_limit weak_dual_bound
 
 # Only the first run uses the subgradient: the next ones (cut rounds, nodes,
 # probes) start from the columns and the basis of the master LP.
@@ -954,6 +954,14 @@ end
 
 colgen_output_type(::ColGenWorkspace) = ColGenOutput
 
+# Whether the dual bound is too far from the master LP value to prove it.
+function _has_weak_dual_bound(ws::ColGenWorkspace, p::ColGenPhaseOutput)
+    lp_value, dual_bound = p.master_lp_obj, p.incumbent_dual_bound
+    tol = WEAK_DUAL_BOUND_RTOL * max(1.0, abs(lp_value))
+    rounded_gap = tightest_bound(ws, lp_value) - tightest_bound(ws, dual_bound)
+    return _sense(ws) * (lp_value - dual_bound) > tol && !iszero(rounded_gap)
+end
+
 function new_output(
     ::Type{ColGenOutput}, ws::ColGenWorkspace, p::ColGenPhaseOutput
 )
@@ -978,8 +986,9 @@ function new_output(
         if isnothing(p.master_lp_primal_sol)
             error("Column generation converged on an infeasible master LP: a master constraint has no artificial variable.")
         end
+        status = _has_weak_dual_bound(ws, p) ? weak_dual_bound : optimal
         return ColGenOutput(
-            optimal, p.master_lp_obj,
+            status, p.master_lp_obj,
             p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     elseif time_limit_reached(ws)
@@ -988,8 +997,11 @@ function new_output(
             p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     else
+        # Without a solution, Phase 1 did not prove that the master is
+        # infeasible, and Phase 2 found it so: no limit was reached.
+        status = isnothing(p.master_lp_primal_sol) ? weak_dual_bound : iteration_limit
         return ColGenOutput(
-            iteration_limit, p.master_lp_obj,
+            status, p.master_lp_obj,
             p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     end

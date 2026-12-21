@@ -53,6 +53,26 @@ function test_weak_pricing_bound_e2e()
     end
 end
 
+# Issue #277: the same two cases, with column generation alone.
+function test_weak_pricing_bound_column_generation()
+    config = ColGenConfig(silent = true)
+    @testset "[weak_dual_bound] a master solution above its bound is not optimal" begin
+        output = run_col_gen(_bins_with_weak_pricer(2), config)
+        @test output.status == weak_dual_bound
+        # One bin per item, when the master LP over all columns is worth 1.
+        @test output.master_lp_obj ≈ 2.0 atol=1e-6
+        @test output.incumbent_dual_bound <= 1.0 + 1e-6
+        @test Vertigo.ColGen.moi_termination_status(output) == MOI.OTHER_LIMIT
+    end
+
+    @testset "[weak_dual_bound] infeasibility not proved is not an iteration limit" begin
+        output = run_col_gen(_bins_with_weak_pricer(1), config)
+        @test output.status == weak_dual_bound
+        @test isnothing(output.master_lp_obj)
+        @test Vertigo.ColGen.moi_termination_status(output) == MOI.OTHER_LIMIT
+    end
+end
+
 # Issue #237: Phase 1 ends with artificial variables left by the tolerance.
 function test_badly_scaled_feasible_e2e()
     @testset "[exact_bounds] badly scaled rows, feasible" begin

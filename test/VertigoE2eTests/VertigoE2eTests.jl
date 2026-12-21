@@ -97,6 +97,7 @@ function run()
     test_badly_scaled_master_e2e()
     test_optimality_tolerance_e2e()
     test_weak_pricing_bound_e2e()
+    test_weak_pricing_bound_column_generation()
     test_badly_scaled_feasible_e2e()
 end
 

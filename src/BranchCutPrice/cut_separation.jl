@@ -71,7 +71,8 @@ function _separate_and_add_cuts!(
     space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput
 )::Int
     isnothing(space.separator) && return 0
-    cg_output.status != ColGen.optimal && return 0
+    _has_no_more_columns(cg_output.status) || return 0
+    isnothing(cg_output.master_lp_primal_sol) && return 0
     decomp = bp_decomp(space.ws)
     pool = bp_pool(space.ws)
     # Column generation can stop right after adding columns to the master. The
