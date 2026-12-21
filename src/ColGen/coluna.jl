@@ -168,7 +168,8 @@ function run_colgen_iteration!(context, phase, stage, ip_primal_sol, stab)
     if is_infeasible(mast_result)
         return new_iteration_output(O, is_min_sense, nothing, _inf(is_min_sense), 0, false, true, false, false, false, false, nothing, ip_primal_sol, nothing)
     elseif is_unbounded(mast_result)
-        throw(UnboundedProblemError("Unbounded master problem."))
+        # Whether it proves the problem unbounded depends on the phase.
+        return new_iteration_output(O, is_min_sense, nothing, nothing, 0, false, false, true, false, false, false, nothing, ip_primal_sol, nothing)
     end
 
 

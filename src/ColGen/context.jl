@@ -412,7 +412,7 @@ const CGPhase = Union{SubgradientPhase,MasterLpPhase}
 struct ExactStage end
 struct NoStabilization end
 
-@enum ColGenStatus optimal master_infeasible subproblem_infeasible iteration_limit ip_pruned time_limit
+@enum ColGenStatus optimal master_infeasible subproblem_infeasible iteration_limit ip_pruned time_limit master_unbounded
 
 # Only the first run uses the subgradient: the next ones (cut rounds, nodes,
 # probes) start from the columns and the basis of the master LP.
@@ -648,6 +648,7 @@ struct ColGenIterationOutput
     master_ip_primal_sol::Union{Nothing,MasterIpPrimalSol}
     subproblem_infeasible::Bool
     master_lp_primal_sol::Union{Nothing,MasterPrimalSolution}
+    master_unbounded::Bool
 end
 
 colgen_iteration_output_type(::ColGenWorkspace) = ColGenIterationOutput
@@ -741,9 +742,18 @@ function new_iteration_output(
 )
     return ColGenIterationOutput(
         mlp, db, nb_new_cols, master_lp_dual_sol, master_ip_primal_sol,
-        infeasible_subproblem, master_lp_primal_sol
+        infeasible_subproblem, master_lp_primal_sol, unbounded_master
     )
 end
+
+# Whether an unbounded master LP proves the LP relaxation unbounded. The
+# artificial variables of Phase 0 have a finite cost: a master LP whose columns
+# earn more is unbounded, although the problem may not be. Phase 1, which
+# ignores the original costs, then takes over; its objective, a sum of
+# artificial variables, is bounded by zero. Phase 2 has no artificial
+# variable, and starts from a feasible master: an unbounded master proves it.
+_proves_unbounded(::Union{Phase0,Phase1}) = false
+_proves_unbounded(::Phase2) = true
 
 get_dual_bound(output::ColGenIterationOutput) = output.dual_bound
 
@@ -761,6 +771,7 @@ struct ColGenPhaseOutput
     subproblem_infeasible::Bool
     ip_pruned::Bool
     master_lp_primal_sol::Union{Nothing,MasterPrimalSolution}
+    master_unbounded::Bool      # proved: the LP relaxation is unbounded
 end
 
 colgen_phase_output_type(::ColGenWorkspace) = ColGenPhaseOutput
@@ -814,12 +825,17 @@ function new_phase_output(
     mlp = colgen_iter_output.master_lp_obj
     bounds_meet = _do_bounds_meet(ws, phase, colgen_iter_output, inc_dual_bound)
     subprob_inf = colgen_iter_output.subproblem_infeasible
-    converged   = bounds_meet || (colgen_iter_output.nb_columns_added == 0 && !subprob_inf)
+    is_unbounded = colgen_iter_output.master_unbounded
+    converged   = bounds_meet ||
+        (colgen_iter_output.nb_columns_added == 0 && !subprob_inf && !is_unbounded)
     # Read the stored solution, not the master: columns may have been added since
     # the last solve, and some solvers then drop their results. Without a stored
     # solution, the master LP was infeasible and no column was added.
     primal_sol = colgen_iter_output.master_lp_primal_sol
-    has_art = if isnothing(primal_sol)
+    proves_unbounded = is_unbounded && _proves_unbounded(phase)
+    has_art = if is_unbounded
+        !proves_unbounded
+    elseif isnothing(primal_sol)
         has_artificial_vars_in_solution(ws)
     else
         _has_artificial_vars_in_solution(ws, primal_sol; tol=RC_IMPROVING_TOL)
@@ -835,7 +851,8 @@ function new_phase_output(
     )
     return ColGenPhaseOutput(
         mlp, inc_dual_bound, iteration, has_art, converged, subprob_inf,
-        ip_pruned_flag, colgen_iter_output.master_lp_primal_sol
+        ip_pruned_flag, colgen_iter_output.master_lp_primal_sol,
+        proves_unbounded
     )
 end
 
@@ -919,6 +936,10 @@ LP: `MOI.OPTIMAL` means that the best integer solution is proved optimal.
 Column generation that ends with the status `optimal` has only solved the master
 LP. It is `MOI.OPTIMAL` if an integer solution reaches the dual bound, and
 `MOI.OTHER_LIMIT` otherwise.
+
+An unbounded master LP proves the LP relaxation unbounded: the model is
+`MOI.DUAL_INFEASIBLE` (unbounded) if an integer solution is known, and
+`MOI.INFEASIBLE_OR_UNBOUNDED` otherwise.
 """
 function moi_termination_status(output::ColGenOutput)
     solution = best_integer_solution(output)
@@ -930,6 +951,8 @@ function moi_termination_status(output::ColGenOutput)
     status = output.status
     if status == master_infeasible || status == subproblem_infeasible
         return MOI.INFEASIBLE
+    elseif status == master_unbounded
+        return unbounded_termination_status(solution)
     elseif status == iteration_limit
         return MOI.ITERATION_LIMIT
     elseif status == time_limit
@@ -937,6 +960,15 @@ function moi_termination_status(output::ColGenOutput)
     end
     # The master LP is solved, the model is not.
     return MOI.OTHER_LIMIT
+end
+
+# A feasible integer solution and an unbounded LP relaxation prove the model
+# unbounded; without the solution, the model may also be infeasible.
+function unbounded_termination_status(integer_solution)
+    if isnothing(integer_solution)
+        return MOI.INFEASIBLE_OR_UNBOUNDED
+    end
+    return MOI.DUAL_INFEASIBLE
 end
 
 """
@@ -962,6 +994,10 @@ function new_output(
     if p.subproblem_infeasible
         return ColGenOutput(
             subproblem_infeasible, nothing, nothing, ip, nothing, is_min
+        )
+    elseif p.master_unbounded
+        return ColGenOutput(
+            master_unbounded, nothing, nothing, ip, nothing, is_min
         )
     elseif p.has_artificial_vars && p.colgen_converged
         return ColGenOutput(

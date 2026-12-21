@@ -17,7 +17,8 @@ const INTEGER_OBJECTIVE_CHECK_TOL = 1e-2
 """
     UnboundedProblemError(message)
 
-Thrown when the master or a subproblem is unbounded.
+Thrown when a pricing subproblem is unbounded: Vertigo does not generate
+extreme rays. An unbounded master is a status, `master_unbounded`.
 """
 struct UnboundedProblemError <: Exception
     message::String

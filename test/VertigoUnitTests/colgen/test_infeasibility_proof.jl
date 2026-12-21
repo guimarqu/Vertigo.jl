@@ -13,7 +13,8 @@ function _end_of_phase(sense, phase, artificial, dual_bound)
     value = sense == MOI.MIN_SENSE ? artificial : -artificial
     output = ColGenIterationOutput(
         value, dual_bound, 0, nothing, nothing, false,
-        MasterPrimalSolution(PrimalMoiSolution(value, Dict(s_pos => artificial)))
+        MasterPrimalSolution(PrimalMoiSolution(value, Dict(s_pos => artificial))),
+        false
     )
     return new_phase_output(
         ColGenPhaseOutput, ws, sense == MOI.MIN_SENSE, phase, ExactStage(),
@@ -42,7 +43,9 @@ function test_infeasibility_proof()
 
     @testset "[infeasibility_proof] an infeasible master in Phase 2 proves nothing" begin
         ws = _integer_objective_workspace(MOI.MIN_SENSE)
-        infeasible = ColGenIterationOutput(nothing, -Inf, 0, nothing, nothing, false, nothing)
+        infeasible = ColGenIterationOutput(
+            nothing, -Inf, 0, nothing, nothing, false, nothing, false
+        )
         output = new_phase_output(
             ColGenPhaseOutput, ws, true, Phase2(), ExactStage(), infeasible, 1, -Inf
         )

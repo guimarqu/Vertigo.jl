@@ -21,7 +21,8 @@ end
 function _iteration_output(value, variable_values = Dict{MOI.VariableIndex,Float64}())
     return Vertigo.ColGen.ColGenIterationOutput(
         value, nothing, 1, nothing, nothing, false,
-        MasterPrimalSolution(PrimalMoiSolution(value, variable_values))
+        MasterPrimalSolution(PrimalMoiSolution(value, variable_values)),
+        false
     )
 end
 
@@ -153,7 +154,8 @@ function test_integer_objective_infeasible_subproblem()
         # LP solution, but no value, and the bound that says nothing.
         output = Vertigo.ColGen.ColGenIterationOutput(
             nothing, -Inf, 0, nothing, nothing, true,
-            MasterPrimalSolution(PrimalMoiSolution(2.5, Dict{MOI.VariableIndex,Float64}()))
+            MasterPrimalSolution(PrimalMoiSolution(2.5, Dict{MOI.VariableIndex,Float64}())),
+            false
         )
         @test Vertigo.ColGen.stop_colgen_phase(ws, Phase0(), output, -Inf, nothing, 2)
         phase_output = Vertigo.ColGen.new_phase_output(
