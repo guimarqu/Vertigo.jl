@@ -2,6 +2,8 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
+# The methods for HiGHS are in ext/VertigoHiGHSExt.jl.
+
 """
     _choose_simplex_from_basis!(optimizer)
 
@@ -23,13 +25,6 @@ function _choose_simplex_from_basis!(optimizer::MOI.Bridges.LazyBridgeOptimizer)
     return _choose_simplex_from_basis!(optimizer.model)
 end
 
-function _choose_simplex_from_basis!(optimizer::HiGHS.Optimizer)
-    if !haskey(optimizer.options, "simplex_strategy")
-        MOI.set(optimizer, MOI.RawOptimizerAttribute("simplex_strategy"), 0)
-    end
-    return nothing
-end
-
 """
     _choose_exact_pricing!(optimizer)
 
@@ -48,13 +43,4 @@ end
 
 function _choose_exact_pricing!(optimizer::MOI.Bridges.LazyBridgeOptimizer)
     return _choose_exact_pricing!(optimizer.model)
-end
-
-function _choose_exact_pricing!(optimizer::HiGHS.Optimizer)
-    for gap in ("mip_rel_gap", "mip_abs_gap")
-        if !haskey(optimizer.options, gap)
-            MOI.set(optimizer, MOI.RawOptimizerAttribute(gap), 0.0)
-        end
-    end
-    return nothing
 end

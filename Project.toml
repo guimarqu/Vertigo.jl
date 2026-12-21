@@ -5,10 +5,15 @@ authors = ["Guillaume Marques <guillaume.marques@nablarise.com>"]
 
 [deps]
 DataStructures = "864edb3b-99cc-5e75-8d2d-829cb0a9cfe8"
-HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
 JuMP = "4076af6c-e467-56ae-b986-b466b2749572"
 MathOptInterface = "b8f27783-ece8-5eb3-8dc8-9495eed66fee"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
+
+[weakdeps]
+HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
+
+[extensions]
+VertigoHiGHSExt = "HiGHS"
 
 [compat]
 DataStructures = "0.18, 0.19"
@@ -20,9 +25,10 @@ ZipFile = "0.10"
 julia = "1.11"
 
 [extras]
+HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 ZipFile = "a5390f91-8eb1-5f08-bee0-b1d1ffed6cea"
 
 [targets]
-test = ["Random", "Test", "ZipFile"]
+test = ["HiGHS", "Random", "Test", "ZipFile"]
