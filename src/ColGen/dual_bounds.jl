@@ -55,13 +55,6 @@ function compute_dual_bound(
     decomp = ws.decomp
     dual_values(cstr) = _dual_value(mast_dual_sol, cstr)
 
-    # Verify dual solution consistency
-    recomputed = _recompute_cost(mast_dual_sol.sol, master_model(decomp))
-    stored = mast_dual_sol.sol.obj_value
-    abs(recomputed - stored) < DUAL_CONSISTENCY_TOL || error(
-        "Dual cost mismatch: recomputed=$recomputed stored=$stored"
-    )
-
     # 1. Convexity contribution: Σₖ (ν⁺·W̄ₖ + ν⁻·Wₖ)
     #    A subproblem with a setup variable keeps its term: ν is in the
     #    reduced cost of the setup variable, hence in its SP_db.

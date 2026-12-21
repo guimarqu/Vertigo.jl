@@ -66,6 +66,7 @@ include("test_optimizer_e2e.jl")
 include("test_pure_master_branching_e2e.jl")
 include("test_non_incremental_solver_e2e.jl")
 include("test_integer_objective_e2e.jl")
+include("test_badly_scaled_master_e2e.jl")
 
 # ────────────────────────────────────────────────────────────────────────────────────────
 # Entry point
@@ -91,6 +92,7 @@ function run()
     test_pure_master_branching_e2e()
     test_non_incremental_solver_e2e()
     test_integer_objective_e2e()
+    test_badly_scaled_master_e2e()
 end
 
 end # module VertigoE2eTests

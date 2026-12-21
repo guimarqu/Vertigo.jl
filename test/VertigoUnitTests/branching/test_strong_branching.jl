@@ -10,8 +10,9 @@ using Vertigo.Branching: SBProbeResult, SBCandidateResult,
     bp_ip_incumbent, bp_ip_primal_bound, run_sb_probe,
     MultiPhaseStrongBranching, CGProbePhase, select_branching_variable,
     BranchingResult, branching_ok,
-    DefaultBranchingContext, LPProbePhase, probe_candidate, solve_master_lp_only!
-using Vertigo.ColGen: max_cg_iterations, _insert_column!, PricingPrimalSolution
+    DefaultBranchingContext, LPProbePhase, probe_candidate
+using Vertigo.ColGen: max_cg_iterations, _insert_column!, PricingPrimalSolution,
+    solve_master_lp!
 using Vertigo.Reformulation: get_primal_solution, subproblem_variables, _SpSolution
 
 function test_sb_score_both_feasible()
@@ -255,7 +256,8 @@ end
 function test_multi_phase_sb_missing_columns()
     @testset "[strong_branching] missing columns do not prove infeasibility" begin
         space = _space_with_missing_columns()
-        parent_lp, _ = solve_master_lp_only!(space.backend)
+        solve_master_lp!(space.backend)
+        parent_lp = MOI.get(space.backend, MOI.ObjectiveValue())
         # Half the cost of each column: (3 + 3 + 10 + 5) / 2.
         @test parent_lp ≈ 10.5 atol=1e-6
         primal = get_primal_solution(space.backend)
