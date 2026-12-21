@@ -194,7 +194,7 @@ end
 function _is_proved_optimal(space::BranchCutPriceWorkspace)
     inc = space.incumbent
     return !isnothing(inc) &&
-        abs(inc.obj_value - space.best_dual_bound) < space.tol
+        abs(inc.obj_value - space.best_dual_bound) <= _objective_tol(space)
 end
 
 # Why a search that is not proven optimal has stopped.
@@ -336,11 +336,8 @@ end
 
 function TreeSearch.ts_search_status_message(s::BranchCutPriceWorkspace)
     inc = s.incumbent
-    if !isnothing(inc)
-        db = s.best_dual_bound
-        if abs(inc.obj_value - db) < s.tol
-            return "Optimal solution found."
-        end
+    if _is_proved_optimal(s)
+        return "Optimal solution found."
     end
     if s.nodes_explored >= s.node_limit
         return "Node limit reached."

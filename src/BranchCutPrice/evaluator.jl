@@ -47,14 +47,23 @@ function _update_column_branching_coefficients!(space::BranchCutPriceWorkspace)
     return
 end
 
+# Distance between a bound and the incumbent within which they are equal. The
+# noise of a value grows with it, unless the bounds are rounded to integers.
+function _objective_tol(space::BranchCutPriceWorkspace)
+    if ColGen.has_rounded_bounds(space.ws)
+        return space.tol
+    end
+    return space.tol * max(1.0, abs(space.incumbent.obj_value))
+end
+
 function _should_prune(space::BranchCutPriceWorkspace, db)::Bool
     isnothing(space.incumbent) && return false
     isnothing(db) && return false
     bound = ColGen.tightest_bound(space.ws, db)
     if is_minimization(space.ws)
-        return bound >= space.incumbent.obj_value - space.tol
+        return bound >= space.incumbent.obj_value - _objective_tol(space)
     end
-    return bound <= space.incumbent.obj_value + space.tol
+    return bound <= space.incumbent.obj_value + _objective_tol(space)
 end
 
 function _is_improving_incumbent(
