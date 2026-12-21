@@ -90,7 +90,8 @@ them out as soon as real columns can do the job.
 
 - no column has a negative reduced cost
 - ``z_{MLP}`` and the iteration's dual bound ``z_{DB}`` are within
-  ``10^{-6}``
+  ``10^{-6}``, or round to the same integer with an
+  [integer objective](@ref "Integer objective")
 - the iteration count exceeds `max_cg_iterations`
 - the dual bound reaches the incumbent value: the node can be pruned (only
   inside branch-and-price)
@@ -113,8 +114,10 @@ to one, so the master LP minimises the total infeasibility.
 verdict on feasibility must be a proof.
 
 **Hands on**: no artificial variable left, Phase 2; artificial variables
-left after convergence, the master is infeasible and the run ends with
-status `master_infeasible`.
+left after convergence and a positive dual bound, the master is infeasible and
+the run ends with status `master_infeasible`. If the dual bound does not prove it,
+because of a badly scaled row or of a pricing bound that is too weak, Phase 2 tries
+without the artificial variables.
 
 ```@example cg
 data = VertigoDoc.small_gap()
@@ -137,6 +140,41 @@ optimize!(model)
 Phase 2 removes the artificial variables and optimises the original costs.
 It is reached after Phase 1 proved the master feasible, or after Phase 0 hit
 a limit. Its stop conditions are those of Phase 0.
+
+## Integer objective
+
+When every integer solution has an integer objective value, a bound of 22.5
+already proves 23. Branch-and-price deduces it when the costs prove it: they are
+all integers, the constant too, and only integer variables have one. Vertigo then
+rounds its bounds. In minimisation (a maximisation rounds down):
+
+- Phases 0 and 2 stop as soon as
+  ``\lceil z_{DB} \rceil = \lceil z_{MLP} \rceil``, if no artificial variable is
+  left in the master solution. The status is `optimal`, although the master LP
+  is only solved up to the rounding.
+- [branch-cut-and-price](branch_cut_price.md#Close-or-keep-the-node) prunes a
+  node when ``\lceil z_{DB} \rceil \ge z_{IP}``, and reports a rounded global
+  bound.
+
+A bound less than ``10^{-4}`` above an integer rounds to that integer, as it may
+be numerical noise; for an objective above ``10^4``, this distance is ``10^{-8}``
+times the bound. Rounding does not help when the master LP value is just above an
+integer: the bound has to pass it.
+
+`integer_objective` in [`ColGenConfig`](@ref) replaces the deduction:
+
+| Value | Effect |
+|---|---|
+| `nothing` (default) | deduced by branch-and-price; no rounding in column generation alone, which then gives the value of the master LP |
+| `true` | always round: for an objective that is integer for a reason the costs do not show |
+| `false` | never round: for instance to read the exact root LP value of branch-and-price |
+
+If `true` is wrong, or if a continuous variable is declared integer, the result
+can be wrong too. Vertigo throws an `ArgumentError` if it meets an integer
+solution that disproves it, but it may not meet any.
+
+With column generation alone, the termination status does not use the rounding:
+it stays `OTHER_LIMIT` when the integer solution is above the raw bound.
 
 ## One iteration
 
@@ -189,7 +227,10 @@ When that point yields no improving column at the true duals — a
 Each subproblem solves ``\min_{x \in X^k} (c^k - \pi^\top A^k)\, x``, by
 default with the solver given to [`Vertigo.Optimizer`](@ref). Each returns its best solution,
 which becomes a candidate column, and its optimal value, which feeds the
-dual bound. A subproblem can be priced by your own algorithm instead of a
+dual bound. HiGHS stops within a relative gap of ``10^{-4}`` by default: unless you
+set `mip_rel_gap` or `mip_abs_gap`, Vertigo sets them to 0 so that this bound is
+exact. With another solver, set its gap to 0 yourself.
+A subproblem can be priced by your own algorithm instead of a
 solver, with `set_pricer!`: see the tutorial
 [Pricing with your own algorithm](../generated/05_custom_pricer.md).
 
@@ -218,10 +259,10 @@ any (`has_values`). `raw_status` says how column generation ended:
 
 | `raw_status` | Meaning |
 |:---|:---|
-| `optimal` | the master LP is solved over all columns: ``z_{MLP} = z_{DB}`` |
-| `master_infeasible` | no combination of columns satisfies the master constraints |
+| `optimal` | the master LP is solved over all columns: ``z_{MLP} = z_{DB}``, up to the rounding with an [integer objective](@ref "Integer objective") |
+| `master_infeasible` | no combination of columns satisfies the master constraints, proved by the dual bound of Phase 1 |
 | `subproblem_infeasible` | a subproblem has no solution |
-| `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight |
+| `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight. Also when neither a solution nor the infeasibility of the master could be proved |
 | `time_limit` | the time limit reached; same |
 | `ip_pruned` | the bound reached the incumbent of the search tree |
 
@@ -298,6 +339,7 @@ All in [`ColGenConfig`](@ref); see [Options](@ref).
 | `smoothing_alpha` | [Smooth the duals](@ref) |
 | `max_misprice_iterations` | [Smooth the duals](@ref) |
 | `subgradient_iterations` | [Subgradient warm start (optional)](@ref) |
+| `integer_objective` | [Integer objective](@ref) |
 | `silent` | [The log](@ref) |
 
 ## Limits

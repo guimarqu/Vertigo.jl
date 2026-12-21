@@ -23,6 +23,7 @@ function subproblem_variable_is_integer end
 function subproblem_fixed_cost end
 function convexity_bounds end
 function has_setup_variable end
+function setup_variable end
 function nb_subproblem_multiplicity end
 
 # ── Pure master variable queries ──────────────────────────────────────────────
@@ -30,6 +31,7 @@ function pure_master_variables end
 function pure_master_cost end
 function pure_master_bounds end
 function pure_master_is_integer end
+function integer_pure_master_variables end
 function pure_master_coupling_coefficients end
 
 # ── Master constraints and sense ──────────────────────────────────────────────
@@ -199,15 +201,18 @@ function compute_branching_column_coefficient(
 end
 
 """
-    project_to_original(decomp, pool, master_primal_values) -> Dict
+    project_to_original(decomp, pool, master_primal_values) -> OrderedDict
 
 Project master LP solution (λ̄, ȳ) back to original variable space x̄.
+
+The order is that of the columns in the pool, not of the hashes: the hash of a
+JuMP variable depends on the address of its model.
 """
 function project_to_original(
     decomp::AbstractDecomposition, pool::AbstractColumnPool,
     master_primal_values
 )
-    x_values = Dict{Any,Float64}()
+    x_values = OrderedDict{Any,Float64}()
     for (col_var, rec) in columns(pool)
         λ_val = master_primal_values(col_var)
         iszero(λ_val) && continue

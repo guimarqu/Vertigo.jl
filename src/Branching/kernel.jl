@@ -135,6 +135,10 @@ function run_branching_selection(
 
     before_branching_selection(bctx, current, phases)
 
+    # Deleting the branching constraint of a probe makes HiGHS drop its basis
+    # when the constraint is binding: every probe would then start from scratch.
+    parent_basis = capture_basis(space.backend)
+
     best_candidate = first(current)
     best_score = -Inf
 
@@ -154,7 +158,7 @@ function run_branching_selection(
 
             score = _eval_candidate(
                 bctx, phase, space, pseudocosts, c,
-                parent_lp, idx, mu
+                parent_lp, parent_basis, idx, mu
             )
             isnothing(score) && return BranchingResult(
                 node_infeasible
@@ -196,7 +200,7 @@ function _eval_candidate(
     phase::AbstractBranchingPhase, space,
     pseudocosts::PseudocostTracker,
     c::BranchingCandidate, parent_lp::Float64,
-    idx::Int, mu::Float64
+    parent_basis, idx::Int, mu::Float64
 )
     if phase isa CGProbePhase &&
        is_reliable(pseudocosts, c)
@@ -207,9 +211,10 @@ function _eval_candidate(
         return score
     end
 
+    restore_basis!(space.backend, parent_basis)
     result = probe_candidate(bctx, phase, space, c, parent_lp)
 
-    if result.left.is_infeasible &&
+    if proves_infeasibility(phase) && result.left.is_infeasible &&
        result.right.is_infeasible
         on_both_infeasible(bctx, phase, idx, c)
         return nothing

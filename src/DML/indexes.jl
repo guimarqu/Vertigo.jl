@@ -27,3 +27,7 @@ function _named_objects(model, ::Type{R}) where {R}
         for idx in (obj isa R ? ((),) : _index_tuples(obj))
     )
 end
+
+# A total order on ids and indexes of several types, which `isless` may not
+# compare: `1:2` next to an `IdenticalBlock`, for instance.
+_sort_indexes(indexes) = sort(indexes; by = index -> (string(typeof(index)), index))

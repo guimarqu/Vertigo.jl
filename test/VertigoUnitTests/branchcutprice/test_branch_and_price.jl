@@ -8,7 +8,7 @@ function test_branch_and_price()
         # The root LP is fractional. Stop CG immediately after pricing so
         # the master contains columns absent from the last LP solution.
         config = BranchCutPriceConfig(
-            colgen = ColGenConfig(max_cg_iterations = 1),
+            colgen = ColGenConfig(max_cg_iterations = 1, integer_objective = false),
             rmp_heuristic = false,
             node_limit = 1
         )
@@ -18,6 +18,39 @@ function test_branch_and_price()
         @test length(space.open_node_bounds) == 2
         @test isfinite(output.best_dual_bound)
         @test output.best_dual_bound <= output.root_lp_value + 1e-6
+    end
+
+    # A limit on one column generation run must not decide the result. Machine 1
+    # can hold one task. Optimum 16: task 2 on machine 1 (1), tasks 1 and 3 on
+    # machine 2 (7 + 8); with task 1 or task 3 on machine 1, the cost is 22, and
+    # with none it is 23, which an integral master gives before convergence.
+    limited_inst = GAPInstance(
+        2, 3, [6.0 1.0 7.0; 7.0 8.0 8.0], [3.0 3.0 1.0; 1.0 2.0 1.0], [3.0, 5.0]
+    )
+    for (name, colgen) in [
+        ("iteration limit", ColGenConfig(max_cg_iterations = 1)),
+        ("time limit", ColGenConfig(time_limit = 0.0)),
+    ]
+        @testset "[branch_and_price] the optimum is proved with a column generation $name" begin
+            space = BranchCutPriceWorkspace(
+                build_gap_decomp(limited_inst),
+                BranchCutPriceConfig(colgen = colgen, rmp_heuristic = false)
+            )
+            output = run_branch_and_price(space)
+            @test output.status == Vertigo.OPTIMAL
+            @test output.incumbent.obj_value ≈ 16.0 atol = 1e-6
+            @test output.best_dual_bound ≈ 16.0 atol = 1e-6
+        end
+    end
+
+    @testset "[branch_and_price] the time limit of a column generation run is restored" begin
+        space = BranchCutPriceWorkspace(
+            build_gap_decomp(fractional_root_gap_instance()),
+            BranchCutPriceConfig(colgen = ColGenConfig(time_limit = 0.0))
+        )
+        root = TreeSearch.new_root(space)
+        TreeSearch.evaluate!(BPEvaluator(), space, root)
+        @test Vertigo.ColGen.run_time_limit(space.ws) ≈ 0.0 atol = 1e-10
     end
 
     # Issue #181: a second workspace does not know the columns that the first
@@ -175,7 +208,7 @@ function test_branch_and_price()
             2, 2, [1.0 2.0; 3.0 4.0], [1.0 1.0; 1.0 1.0], [2.0, 2.0]
         )
         space = BranchCutPriceWorkspace(
-            build_gap_decomp(inst), BranchCutPriceConfig()
+            build_gap_decomp(inst), BranchCutPriceConfig(rmp_heuristic = false)
         )
         root = Vertigo.TreeSearch.new_root(space)
         root.dual_bound = bound
@@ -231,7 +264,8 @@ function test_branch_and_price()
     function set_master_lp_values!(root, values)
         root.user_data.cg_output = Vertigo.ColGen.ColGenOutput(
             Vertigo.ColGen.optimal, root.dual_bound, root.dual_bound, nothing,
-            MasterPrimalSolution(PrimalMoiSolution(root.dual_bound, values))
+            MasterPrimalSolution(PrimalMoiSolution(root.dual_bound, values)),
+            true
         )
     end
 
@@ -248,13 +282,42 @@ function test_branch_and_price()
         @test output.best_dual_bound ≈ 150.0 atol = 1e-10
     end
 
-    @testset "[branch_and_price] integral columns close the node" begin
+    # Issue #255: the columns are integral, but the pricing did not prove the
+    # value of the master, 160.
+    @testset "[branch_and_price] integral columns above the node bound keep it" begin
         space, root, (task_1, both, task_2) = unbranchable_root(150.0)
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(160.0))
         set_master_lp_values!(root, Dict(task_1 => 1.0, both => 0.0, task_2 => 1.0))
         children = TreeSearch.branch!(space, root)
+        output = TreeSearch.output(space)
         @test isempty(children)
-        @test !haskey(space.open_node_bounds, root.id)
+        @test output.status == Vertigo.WEAK_DUAL_BOUND
+        @test space.weak_node_bounds[root.id] ≈ 150.0 atol = 1e-10
         @test isempty(space.unbranchable_node_bounds)
+        @test output.best_dual_bound ≈ 150.0 atol = 1e-10
+
+        # An incumbent at the bound closes the node after all.
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(150.0))
+        Vertigo.BranchCutPrice._recompute_global_dual_bound!(space)
+        @test TreeSearch.output(space).status == Vertigo.OPTIMAL
+        @test isempty(space.weak_node_bounds)
+    end
+
+    # Issue #235: the tolerance is 1e-6 relative to the incumbent, 1000 here,
+    # but absolute when the bounds are rounded: any bound above 999 is 1000.
+    for (integer_objective, bound, pruned) in [
+        (false, 1000.0 - 9e-4, true), (false, 1000.0 - 2e-3, false),
+        (true, 999.0, false), (true, 999.0 + 2e-4, true),
+    ]
+        @testset "[branch_and_price] bound $bound, integer objective $integer_objective" begin
+            inst = GAPInstance(
+                2, 2, [1.0 2.0; 3.0 4.0], [1.0 1.0; 1.0 1.0], [2.0, 2.0]
+            )
+            space = BranchCutPriceWorkspace(build_gap_decomp(inst),
+                BranchCutPriceConfig(colgen = ColGenConfig(; integer_objective)))
+            Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(1000.0))
+            @test Vertigo.BranchCutPrice._should_prune(space, bound) == pruned
+        end
     end
 
     @testset "[branch_and_price] a fractional integer pure master variable leaves the node unbranchable" begin
@@ -292,12 +355,65 @@ function test_branch_and_price()
         @test output.best_dual_bound ≈ 150.0 atol = 1e-10
     end
 
+    # A beam search ends with the nodes it dropped still open.
+    @testset "[branch_and_price] an open node left without an incumbent is not INFEASIBLE" begin
+        space, _ = root_with_bound(150.0)
+        output = TreeSearch.output(space)
+        @test output.status == Vertigo.SEARCH_INCOMPLETE
+        @test isnothing(output.incumbent)
+    end
+
+    @testset "[branch_and_price] an open node better than the incumbent is SEARCH_INCOMPLETE" begin
+        space, _ = root_with_bound(150.0)
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(160.0))
+        Vertigo.BranchCutPrice._recompute_global_dual_bound!(space)
+        output = TreeSearch.output(space)
+        @test output.status == Vertigo.SEARCH_INCOMPLETE
+        @test output.best_dual_bound ≈ 150.0 atol = 1e-10
+    end
+
+    @testset "[branch_and_price] no node left and no incumbent is INFEASIBLE" begin
+        space, root = root_with_bound(150.0)
+        delete!(space.open_node_bounds, root.id)
+        @test TreeSearch.output(space).status == Vertigo.INFEASIBLE
+    end
+
     @testset "[branch_and_price] the global dual bound covers open and unbranchable nodes" begin
         space, root = root_with_bound(155.0)
         space.unbranchable_node_bounds[root.id + 1] = 150.0
         Vertigo.BranchCutPrice._recompute_global_dual_bound!(space)
         # min(155 open, 150 unbranchable)
         @test space.best_dual_bound ≈ 150.0 atol = 1e-10
+    end
+
+    @testset "[branch_and_price] the global dual bound never passes the incumbent" begin
+        space, _ = root_with_bound(155.0)
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(150.0))
+        Vertigo.BranchCutPrice._recompute_global_dual_bound!(space)
+        output = TreeSearch.output(space)
+        # The node left cannot improve on 150: the incumbent is optimal.
+        @test output.status == Vertigo.OPTIMAL
+        @test output.best_dual_bound ≈ 150.0 atol = 1e-10
+    end
+
+    @testset "[branch_and_price] a node pruned by a heuristic solution is not branched" begin
+        # Machine 1 does tasks 2 and 3, machine 2 the others: 12 + 11 = 23,
+        # the optimum. The root bound 22.5 rounds up to 23.
+        optimal = Dict(
+            (1, 2) => 1.0, (1, 3) => 1.0,
+            (2, 1) => 1.0, (2, 4) => 1.0, (2, 5) => 1.0
+        )
+        space = BranchCutPriceWorkspace(
+            build_gap_decomp(fractional_root_gap_instance()),
+            BranchCutPriceConfig(
+                primal_heuristic = _ -> optimal, rmp_heuristic = false
+            )
+        )
+        output = run_branch_and_price(space)
+        @test output.status == Vertigo.OPTIMAL
+        @test output.incumbent.obj_value ≈ 23.0 atol = 1e-6
+        @test output.nodes_explored == 1
+        @test isempty(space.open_node_bounds)
     end
 
     @testset "[branch_and_price] the dot node label shows the node bound" begin

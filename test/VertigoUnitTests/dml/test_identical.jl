@@ -119,9 +119,30 @@ function test_dml_single_variable_objective()
     end
 end
 
+function test_dml_identical_next_to_ordinary_subproblem()
+    @testset "[identical] next to an ordinary subproblem" begin
+        # Machine 1, and up to two identical machines.
+        small = identical(:small, 2)
+        K = [1, small]
+        model = Model()
+        @variable(model, x[k in K, t in 1:3], Bin)
+        @constraint(model, assign[t in 1:3], sum(x[k, t] for k in K) == 1)
+        @constraint(model, knapsack[k in K], sum(x[k, t] for t in 1:3) <= 1)
+        @objective(model, Min, sum(x))
+        decomp, sp_map = @dantzig_wolfe model begin
+            x[k, _] => subproblem(k)
+            assign[_] => master()
+            knapsack[k] => subproblem(k)
+        end
+        @test convexity_bounds(decomp, sp_map[1]) == (1.0, 1.0)
+        @test convexity_bounds(decomp, sp_map[small]) == (0.0, 2.0)
+    end
+end
+
 function test_identical()
     test_dml_identical_index_set()
     test_dml_identical_multiplicity()
     test_dml_identical_decomposition_bounds()
+    test_dml_identical_next_to_ordinary_subproblem()
     test_dml_single_variable_objective()
 end

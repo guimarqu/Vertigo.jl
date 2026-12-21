@@ -94,6 +94,8 @@ function convexity_bounds(d::DWReformulation, sp_id)
     return (sp.convexity_lb, sp.convexity_ub)
 end
 
+setup_variable(d::DWReformulation, sp_id) = d.subproblems[sp_id].setup_variable
+
 function has_setup_variable(d::DWReformulation, sp_id)
     return !isnothing(d.subproblems[sp_id].setup_variable)
 end
@@ -105,6 +107,23 @@ pure_master_variables(d::DWReformulation) = d.pure_master_vars
 pure_master_cost(::DWReformulation, pmv::PureMasterVariableData) = pmv.cost
 pure_master_bounds(::DWReformulation, pmv::PureMasterVariableData) = (pmv.lb, pmv.ub)
 pure_master_is_integer(::DWReformulation, pmv::PureMasterVariableData) = pmv.is_integer
+
+"""
+    integer_pure_master_variables(decomp) -> Vector{Pair}
+
+Return the `original variable => master variable` pairs of the integer pure
+master variables, in the order of [`pure_master_variables`](@ref). One that no
+original variable is mapped to is left out.
+"""
+function integer_pure_master_variables(d::DWReformulation)
+    # The order of the mapping depends on hashes, hence on memory addresses.
+    orig_vars = Dict(y_id => orig_var for (orig_var, y_id) in d.pure_master_mapping)
+    return [
+        orig_vars[y.id] => y.id for y in d.pure_master_vars
+        if y.is_integer && haskey(orig_vars, y.id)
+    ]
+end
+
 function pure_master_coupling_coefficients(::DWReformulation, pmv::PureMasterVariableData)
     return pmv.coupling_coeffs
 end
@@ -134,12 +153,13 @@ function set_models!(
     return nothing
 end
 
-# Typed specialization: returns Dict{X,Float64} instead of Dict{Any,Float64}
+# Typed specialization: returns OrderedDict{X,Float64} instead of
+# OrderedDict{Any,Float64}
 function project_to_original(
     decomp::DWReformulation{X}, pool::AbstractColumnPool,
     master_primal_values
 ) where {X}
-    x_values = Dict{X,Float64}()
+    x_values = OrderedDict{X,Float64}()
     for (col_var, rec) in columns(pool)
         λ_val = master_primal_values(col_var)
         iszero(λ_val) && continue

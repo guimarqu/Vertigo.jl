@@ -323,11 +323,10 @@ function _lagrangian_subgradient(ws::ColGenWorkspace, phase, sep_dual_sol, oracl
     return g
 end
 
-# Pure master variables appear in coupling constraints only.
 function _subtract_pure_master_activity!(g, ws::ColGenWorkspace, phase, sep_dual_sol)
     decomp = ws.decomp
     for y_var in pure_master_variables(decomp)
-        entries = pure_master_coupling_coefficients(decomp, y_var)
+        entries = _pure_master_row_entries(ws, y_var)
         rc_y = _objective_cost(phase, pure_master_cost(decomp, y_var))
         for entry in entries
             rc_y -= entry.coefficient * _dual_value(sep_dual_sol, entry.constraint_id)

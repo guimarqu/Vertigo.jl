@@ -92,14 +92,35 @@ end
 function test_setup_variable_column_reduced_cost()
     for phase in (Phase2(), Phase1())
         @testset "[setup_variable] column_reduced_cost adds nothing ($(nameof(typeof(phase))))" begin
-            ws, sp_id, _, _, _, dual_sol = _setup_variable_instance()
+            ws, sp_id, y, z, _, dual_sol = _setup_variable_instance()
             # Raw value of the column y = z1 = 1, by hand: 3 - 3.5.
-            sol = _SpSolution(sp_id, -0.5, Tuple{MOI.VariableIndex,Float64}[])
+            sol = _SpSolution(sp_id, -0.5, [(y, 1.0), (z[1], 1.0)])
             rc = column_reduced_cost(
                 ws, phase, PricingPrimalSolution(sp_id, sol), dual_sol
             )
             @test rc ≈ -0.5 atol = 1e-10
         end
+    end
+    # The solver accepts z1 = 1e-6 with y = 0, within its tolerance. Such a column
+    # must not improve: no convexity row would limit its use.
+    @testset "[setup_variable] a column with a setup variable at 0 is empty" begin
+        ws, sp_id, _, z, _, dual_sol = _setup_variable_instance()
+        # Raw value, by hand: -3.5 × 1e-6.
+        sol = _SpSolution(sp_id, -3.5e-6, [(z[1], 1e-6)])
+        rc = column_reduced_cost(
+            ws, Phase2(), PricingPrimalSolution(sp_id, sol), dual_sol
+        )
+        @test rc ≈ 0.0 atol = 1e-10
+    end
+end
+
+function test_setup_variable_solution_value()
+    @testset "[setup_variable] solution_value reads the entries of a solution" begin
+        y, z1, z2 = MOI.VariableIndex.(1:3)
+        sol = _SpSolution(PricingSubproblemId(1), 0.0, [(z2, 3.0), (y, 1.0)])
+        @test solution_value(sol, y) ≈ 1.0 atol = 1e-10
+        @test solution_value(sol, z1) ≈ 0.0 atol = 1e-10
+        @test solution_value(sol, z2) ≈ 3.0 atol = 1e-10
     end
 end
 
@@ -180,10 +201,29 @@ function test_setup_variable_builder()
         conv_ub = MOI.ConstraintIndex{MOI.ScalarAffineFunction{Float64},MOI.LessThan{Float64}}(2)
         builder = DWReformulationBuilder{Int}(minimize=true)
         add_subproblem!(builder, sp_id, 0.0, 0.0, 3.0)
+        add_sp_variable!(builder, sp_id, MOI.VariableIndex(1), 1.0)
+        add_sp_variable!(builder, sp_id, MOI.VariableIndex(2), 1.0)
         add_setup_variable!(builder, sp_id, MOI.VariableIndex(1), conv_lb, conv_ub)
         @test_throws "already has a setup variable" add_setup_variable!(
             builder, sp_id, MOI.VariableIndex(2), conv_lb, conv_ub
         )
+    end
+    @testset "[setup_variable] a variable that was not added is rejected" begin
+        sp_id = PricingSubproblemId(1)
+        conv_lb = MOI.ConstraintIndex{MOI.ScalarAffineFunction{Float64},MOI.GreaterThan{Float64}}(1)
+        conv_ub = MOI.ConstraintIndex{MOI.ScalarAffineFunction{Float64},MOI.LessThan{Float64}}(2)
+        builder = DWReformulationBuilder{Int}(minimize=true)
+        add_subproblem!(builder, sp_id, 0.0, 0.0, 3.0)
+        add_subproblem!(builder, PricingSubproblemId(2), 0.0, 0.0, 3.0)
+        # The same index in another subproblem is another variable.
+        add_sp_variable!(builder, PricingSubproblemId(2), MOI.VariableIndex(1), 1.0)
+        @test_throws "is not in subproblem" add_setup_variable!(
+            builder, sp_id, MOI.VariableIndex(1), conv_lb, conv_ub
+        )
+        # The rejected call leaves the builder as it was.
+        add_sp_variable!(builder, sp_id, MOI.VariableIndex(1), 1.0)
+        add_setup_variable!(builder, sp_id, MOI.VariableIndex(1), conv_lb, conv_ub)
+        @test has_setup_variable(build(builder), sp_id)
     end
 end
 
@@ -191,6 +231,7 @@ function test_setup_variable_e2e()
     test_setup_variable_builder()
     test_setup_variable_reduced_costs()
     test_setup_variable_column_reduced_cost()
+    test_setup_variable_solution_value()
     test_setup_variable_column_insertion()
     test_setup_variable_dual_bound()
     test_setup_variable_lagrangian_subgradient()

@@ -16,9 +16,11 @@ const MOI = MathOptInterface
 
 using ..Reformulation
 using ..Branching: bp_pool
-using ..ColGen: ColGen, ColGenConfig, ColGenOutput, run_column_generation
-using ..BranchCutPrice: BranchCutPrice, BPOutput,
-    BranchCutPriceConfig, BranchCutPriceWorkspace, run_branch_and_price
+using ..ColGen: ColGen, ColGenConfig, ColGenOutput, run_column_generation,
+    best_integer_solution, best_dual_bound, explored_node_count,
+    moi_termination_status
+using ..BranchCutPrice: BPOutput, BranchCutPriceConfig,
+    BranchCutPriceWorkspace, run_branch_and_price
 using ..DML: DML
 
 include("optimizer.jl")

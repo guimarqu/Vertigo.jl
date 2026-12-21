@@ -119,13 +119,40 @@ writes one.
 
 ## Restricted master IP heuristic
 
-On by default (`rmp_heuristic`). At each open node, after your heuristic,
-the master is solved as an integer program over the columns generated so
-far, with the solver of the master, within `rmp_time_limit` seconds (60 by
-default). Why it works: the columns already hold good machine loads, and
+On by default (`rmp_heuristic`). After your heuristic, the master is solved as
+an integer program over the columns generated so far, with the solver of the
+master. Why it works: the columns already hold good machine loads, and
 picking a combination of them is a small set-partitioning problem. It
 finds no solution when the right columns have not been generated, and its
 cost grows with the number of columns.
+
+Two neighbouring nodes have almost the same columns, so it does not run at every
+node: it runs at the root, then at the first open node at least `rmp_frequency`
+nodes later (10 by default). It also waits at least `rmp_min_interval` seconds
+between two runs (5 by default), so that it does not take most of the time when
+the nodes are fast. Set the first one to 1 and the second one to 0 to run it at
+every open node.
+
+It also runs, whatever these two settings, at a node that cannot be branched:
+the original variables are integer there but the columns are not, so only a better
+solution can close the node.
+
+The time limit of a run is `rmp_time_ratio` times the time the search has spent
+since the previous run, or since its start for the first run. The default, 0.15,
+allows 15 seconds after 100 seconds of search, so the heuristic follows the cost
+of the nodes. This limit is at least `rmp_min_time_limit` seconds, 1 by default, as
+a share of a few milliseconds would find nothing, and at most `rmp_time_limit` seconds, 60 by default.
+
+`rmp_time_ratio = Inf` always allows `rmp_time_limit` seconds.
+
+Limits in seconds make two identical runs differ: the heuristic can find another
+incumbent, and the search then explores another tree. To compare settings, use
+`rmp_node_limit`, a number of branch-and-bound nodes per run. It replaces every
+limit in seconds above, `rmp_min_interval` included, and only the `time_limit` of
+the search still depends on the clock.
+
+The artificial variables are
+fixed to 0 during the run, so every solution found is made of columns.
 
 ## Settings
 
@@ -133,7 +160,7 @@ cost grows with the number of columns.
 |:---|:---|
 | `initial_solution` | [Known solution](@ref) |
 | `primal_heuristic` | [Your heuristic](@ref) |
-| `rmp_heuristic`, `rmp_time_limit` | [Restricted master IP heuristic](@ref) |
+| `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `rmp_node_limit` | [Restricted master IP heuristic](@ref) |
 | `tol` | improvement needed to replace the incumbent |
 
 All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).

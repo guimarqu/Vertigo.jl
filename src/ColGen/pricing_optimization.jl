@@ -186,6 +186,7 @@ A pricer returns raw subproblem values; the framework adds the fixed cost
 A subproblem with a declared setup variable (see
 [`has_setup_variable`](@ref)) has no fixed cost, and the reduced cost of its
 setup variable already holds `−ν_lb − ν_ub`: the raw value is returned as is.
+When the setup variable is 0, the column is empty and its reduced cost is 0.
 """
 function column_reduced_cost(
     ws::ColGenWorkspace, phase::CGPhase, sol::PricingPrimalSolution,
@@ -193,7 +194,12 @@ function column_reduced_cost(
 )
     sp_id = sol.sp_id
     if has_setup_variable(ws.decomp, sp_id)
-        return sol.solution.obj_value
+        # The solver's tolerance can leave tiny values in an empty column. No
+        # convexity row limits its use: the master would multiply them at will.
+        setup_value = round(solution_value(
+            sol.solution, setup_variable(ws.decomp, sp_id)
+        ))
+        return iszero(setup_value) ? 0.0 : sol.solution.obj_value
     else
         ν_lb = _get_convexity_dual(mast_dual_sol, convexity_lb_pairs(ws.decomp), sp_id)
         ν_ub = _get_convexity_dual(mast_dual_sol, convexity_ub_pairs(ws.decomp), sp_id)

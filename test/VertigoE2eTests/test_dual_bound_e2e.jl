@@ -19,6 +19,26 @@ function Vertigo.Branching.select_branching_variable(
     return Vertigo.Branching.BranchingResult(orig_var, 0.5)
 end
 
+# Branches on an original variable that no column of the pool uses. Its up branch
+# cannot converge at once: the master has no column to satisfy it.
+struct BranchOnUnusedVariable <: Vertigo.Branching.AbstractBranchingStrategy end
+
+function Vertigo.Branching.select_branching_variable(
+    ::BranchOnUnusedVariable, space, node, primal_values
+)
+    decomp = space.ws.decomp
+    used = Set(
+        (column_sp_id(record), sp_var) for (_, record) in columns(space.ws.pool)
+        for (sp_var, _) in column_nonzero_entries(record)
+    )
+    unused = first(
+        (sp_id, sp_var) for sp_id in subproblem_ids(decomp)
+        for sp_var in subproblem_variables(decomp, sp_id) if !((sp_id, sp_var) in used)
+    )
+    orig_var = Vertigo.Reformulation.mapped_original_var(decomp, unused...)
+    return Vertigo.Branching.BranchingResult(orig_var, 0.5)
+end
+
 function test_dual_bound_e2e()
     @testset "[dual bound] the root bound is known as soon as the root is evaluated" begin
         inst = parse_gap_file(get_gap_instance_path('A', 10, 100))
@@ -38,20 +58,27 @@ function test_dual_bound_e2e()
             build_gap_decomp(inst),
             BranchCutPriceConfig(
                 colgen=ColGenConfig(smoothing_alpha=0.0),
-                branching_strategy=BranchOnFirstVariable(),
+                branching_strategy=BranchOnUnusedVariable(),
             ),
         )
         root = Vertigo.TreeSearch.new_root(space)
         Vertigo.TreeSearch.evaluate!(BPEvaluator(), space, root)
-        root_bound = Vertigo.TreeSearch.ts_best_dual_bound(space)
-        children = Vertigo.TreeSearch.branch!(space, root)
-        child = first(children)
+        # Without an incumbent, only the time limit can close the child.
+        space.incumbent = nothing
+        # Stands for a bound inherited from an ancestor, tighter than the one the
+        # child finds before it stops.
+        root.dual_bound += 100.0
+        _, child = Vertigo.TreeSearch.branch!(space, root)
         Vertigo.TreeSearch.transition!(space, root, child)
-        Vertigo.ColGen.set_deadline!(space.ws, time() - 1.0)
+        space.deadline = time() - 1.0
+        Vertigo.ColGen.set_deadline!(space.ws, space.deadline)
         status = Vertigo.TreeSearch.evaluate!(BPEvaluator(), space, child)
+        cg_output = child.user_data.cg_output
         @test status == Vertigo.TreeSearch.CUTOFF
-        @test child.dual_bound >= root_bound - 1e-6
-        @test Vertigo.TreeSearch.ts_best_dual_bound(space) >= root_bound - 1e-6
+        @test cg_output.status == Vertigo.ColGen.time_limit
+        @test cg_output.incumbent_dual_bound < root.dual_bound
+        @test child.dual_bound ≈ root.dual_bound atol = 1e-10
+        @test Vertigo.TreeSearch.ts_best_dual_bound(space) >= root.dual_bound - 1e-6
     end
 
     @testset "[dual bound] children inherit the node bound, not the column generation one" begin

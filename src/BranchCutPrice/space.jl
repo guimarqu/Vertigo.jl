@@ -54,12 +54,22 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     # Nodes whose projection is integral but whose columns are not: no
     # branching rule applies, so they leave the tree with their bound.
     unbranchable_node_bounds::Dict{Int,Float64}
+    # Nodes with nothing left to branch on or to price, that their bound does
+    # not close: they leave the tree with it.
+    weak_node_bounds::Dict{Int,Float64}
     nodes_explored::Int
     root_lp_value::Union{Float64,Nothing}
     node_limit::Int
     tol::Float64
     rmp_time_limit::Float64
+    rmp_time_ratio::Float64
+    rmp_min_time_limit::Float64
     rmp_heuristic::Bool
+    rmp_frequency::Int
+    rmp_min_interval::Float64
+    rmp_node_limit::Union{Nothing,Int}
+    next_rmp_node::Int     # first node count at which the heuristic runs again
+    last_rmp_end::Float64  # `time()` at the end of its last run, or at the start
     time_limit::Float64
     deadline::Float64      # absolute `time()` of the end of the search
     separator::S
@@ -89,6 +99,7 @@ A decomposition serves a single workspace: an `ArgumentError` is thrown if
 """
 function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
     inner = ColGen.ColGenWorkspace(decomp, config.colgen)
+    ColGen.deduce_integer_objective!(inner, config.colgen)
     cg_ws = config.cg_log_level > 0 ?
         ColGen.ColGenLoggerWorkspace(inner; log_level=config.cg_log_level) :
         inner
@@ -115,12 +126,20 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         is_minimization(cg_ws) ? -Inf : Inf,
         Dict{Int,Float64}(),
         Dict{Int,Float64}(),
+        Dict{Int,Float64}(),
         0,
         nothing,
         config.node_limit,
         config.tol,
         config.rmp_time_limit,
+        config.rmp_time_ratio,
+        config.rmp_min_time_limit,
         config.rmp_heuristic,
+        config.rmp_frequency,
+        config.rmp_min_interval,
+        config.rmp_node_limit,
+        1,
+        time(),
         config.time_limit,
         Inf,
         config.separator,
@@ -164,7 +183,8 @@ function TreeSearch.new_root(space::BranchCutPriceWorkspace)
         space.id_counter,
         empty_fwd,
         empty_bwd,
-        BPNodeData()
+        BPNodeData();
+        dual_bound = is_minimization(space.ws) ? -Inf : Inf
     )
     space.open_node_bounds[node.id] = node.dual_bound
     return node
@@ -179,7 +199,7 @@ end
 function _is_proved_optimal(space::BranchCutPriceWorkspace)
     inc = space.incumbent
     return !isnothing(inc) &&
-        abs(inc.obj_value - space.best_dual_bound) < space.tol
+        abs(inc.obj_value - space.best_dual_bound) <= _objective_tol(space)
 end
 
 # Why a search that is not proven optimal has stopped.
@@ -192,12 +212,14 @@ function TreeSearch.output(space::BranchCutPriceWorkspace)
         OPTIMAL
     elseif space.nodes_explored >= space.node_limit || _time_is_up(space)
         _stop_status(space)
+    elseif !isempty(space.weak_node_bounds)
+        WEAK_DUAL_BOUND
     elseif !isempty(space.unbranchable_node_bounds)
         BRANCHING_INCOMPLETE
-    elseif isnothing(space.incumbent)
+    elseif isnothing(space.incumbent) && isempty(space.open_node_bounds)
         INFEASIBLE
     else
-        _stop_status(space)
+        SEARCH_INCOMPLETE
     end
     return BPOutput(
         status, space.incumbent,
@@ -217,9 +239,10 @@ function TreeSearch.transition!(
 end
 
 function _recompute_global_dual_bound!(space::BranchCutPriceWorkspace)
-    bounds = Iterators.flatten(
-        (values(space.open_node_bounds), values(space.unbranchable_node_bounds))
-    )
+    bounds = Iterators.flatten((
+        values(space.open_node_bounds), values(space.unbranchable_node_bounds),
+        values(space.weak_node_bounds)
+    ))
     if isempty(bounds)
         # No node left: the incumbent is proved optimal, or, without one,
         # the problem is proved infeasible.
@@ -230,8 +253,11 @@ function _recompute_global_dual_bound!(space::BranchCutPriceWorkspace)
         end
         return
     end
-    space.best_dual_bound = is_minimization(space.ws) ?
-        minimum(bounds) : maximum(bounds)
+    # The nodes keep their raw bounds: the cut loop and the branching compare
+    # them with master LP values.
+    space.best_dual_bound = ColGen.tightest_bound(
+        space.ws, is_minimization(space.ws) ? minimum(bounds) : maximum(bounds)
+    )
     return
 end
 
@@ -247,10 +273,15 @@ function TreeSearch.branch!(space::BranchCutPriceWorkspace, node)
     )
     if result.status == all_integral
         master_sol = node.user_data.cg_output.master_lp_primal_sol
-        if !ColGen.is_master_integral(master_sol, space.ws)
+        if ColGen.is_master_integral(master_sol, space.ws)
+            # The master solution is an integer one, and the node would be
+            # pruned if its bound reached it.
+            space.weak_node_bounds[node.id] = node.dual_bound
+        else
             # The projection is integral but the columns are not: no
             # branching rule applies yet, and the node bound is not closed.
             space.unbranchable_node_bounds[node.id] = node.dual_bound
+            _run_rmp_heuristic_at_unbranchable_node!(space, node.user_data.cg_output)
         end
     end
     if result.status == all_integral || result.status == node_infeasible
@@ -317,14 +348,14 @@ end
 
 function TreeSearch.ts_search_status_message(s::BranchCutPriceWorkspace)
     inc = s.incumbent
-    if !isnothing(inc)
-        db = s.best_dual_bound
-        if abs(inc.obj_value - db) < s.tol
-            return "Optimal solution found."
-        end
+    if _is_proved_optimal(s)
+        return "Optimal solution found."
     end
     if s.nodes_explored >= s.node_limit
         return "Node limit reached."
+    end
+    if !isempty(s.weak_node_bounds)
+        return "Weak dual bound: nodes that it does not close remain."
     end
     if !isempty(s.unbranchable_node_bounds)
         return "Branching incomplete: unbranchable nodes remain."
@@ -401,6 +432,7 @@ already run.
 """
 function run_branch_and_price(ws::BranchCutPriceWorkspace)
     _claim_for_run!(ws)
+    ws.last_rmp_end = time()
     ws.deadline = time() + ws.time_limit
     ColGen.set_deadline!(ws.ws, ws.deadline)
     evaluator = BPEvaluator()

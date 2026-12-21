@@ -11,6 +11,8 @@ struct PricingSubproblemId
     value::Int
 end
 
+Base.hash(id::PricingSubproblemId, h::UInt) = hash(id.value, h)
+
 const _SAF = MOI.ScalarAffineFunction{Float64}
 
 const _VI = MOI.VariableIndex
@@ -45,6 +47,7 @@ struct TaggedCI
     kind::CIKind
 end
 @assert isbitstype(TaggedCI)
+Base.hash(ci::TaggedCI, h::UInt) = hash(ci.value, hash(UInt8(ci.kind), h))
 function Base.isless(a::TaggedCI, b::TaggedCI)
     return (a.kind, a.value) < (b.kind, b.value)
 end

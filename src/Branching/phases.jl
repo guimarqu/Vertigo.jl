@@ -42,6 +42,11 @@ struct LPProbePhase <: AbstractBranchingPhase
     end
 end
 
+# The LP probe solves the restricted master: columns that were not generated
+# yet can make an infeasible branch feasible.
+proves_infeasibility(::AbstractBranchingPhase) = true
+proves_infeasibility(::LPProbePhase) = false
+
 """
     phase_label(::LPProbePhase) -> String
 

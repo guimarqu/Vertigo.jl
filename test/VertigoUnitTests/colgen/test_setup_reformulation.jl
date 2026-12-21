@@ -347,17 +347,154 @@ function test_setup_reformulation_full_sequence()
     end
 end
 
+# All the artificial variables of the workspace, by row.
+function _artificial_vars_by_row(ws)
+    return merge(
+        Dict{TaggedCI,Any}(ws.eq_art_vars), ws.leq_art_vars, ws.geq_art_vars
+    )
+end
+
+# The variables of the master named as artificial ones.
+function _count_master_artificial_vars(model)
+    return count(MOI.get(model, MOI.ListOfVariableIndices())) do v
+        startswith(MOI.get(model, MOI.VariableName(), v), "s_")
+    end
+end
+
+# Branching up on a variable no column of the pool covers: 0 >= 1.
+function _add_test_branching_row!(ws)
+    ci = MOI.add_constraint(
+        master_model(ws.decomp),
+        MOI.ScalarAffineFunction(MOI.ScalarAffineTerm{Float64}[], 0.0),
+        MOI.GreaterThan(1.0)
+    )
+    push!(ws.branching_constraints,
+        Vertigo.ColGen.ActiveBranchingConstraint(TaggedCI(ci), (1, 1))
+    )
+    return ci
+end
+
+function test_setup_reformulation_phase0_cut()
+    @testset "[setup_reformulation] phase 0 gives a cut an artificial variable" begin
+        ws, _ = build_phase_test_context()
+        model = master_model(ws.decomp)
+        # A cut on a variable that no column of the pool covers: 0 >= 1.
+        ci = MOI.add_constraint(
+            model,
+            MOI.ScalarAffineFunction(MOI.ScalarAffineTerm{Float64}[], 0.0),
+            MOI.GreaterThan(1.0)
+        )
+        push!(ws.robust_cuts,
+            Vertigo.ColGen.ActiveRobustCut(TaggedCI(ci), Dict{Int,Float64}())
+        )
+
+        Vertigo.ColGen.setup_reformulation!(ws, Phase0())
+
+        @test haskey(ws.geq_art_vars, TaggedCI(ci))
+        MOI.optimize!(model)
+        @test MOI.get(model, MOI.TerminationStatus()) == MOI.OPTIMAL
+    end
+end
+
+function test_setup_reformulation_phase0_keeps_artificial_vars()
+    setup! = Vertigo.ColGen.setup_reformulation!
+    # The master has 4 artificial variables: 2 for c1, one for each of c2, c3.
+
+    @testset "[setup_reformulation] a second phase 0 keeps the artificial variables" begin
+        ws, _ = build_phase_test_context()
+        setup!(ws, Phase0())
+        before = _artificial_vars_by_row(ws)
+        setup!(ws, Phase0())
+        @test _artificial_vars_by_row(ws) == before
+        @test _count_master_artificial_vars(master_model(ws.decomp)) == 4
+    end
+
+    @testset "[setup_reformulation] phase 0 follows the branching constraints" begin
+        ws, _ = build_phase_test_context()
+        model = master_model(ws.decomp)
+        setup!(ws, Phase0())
+        before = _artificial_vars_by_row(ws)
+
+        ci = _add_test_branching_row!(ws)
+        setup!(ws, Phase0())
+        with_branching = _artificial_vars_by_row(ws)
+        @test setdiff(keys(with_branching), keys(before)) == Set([TaggedCI(ci)])
+        @test all(with_branching[row] == var for (row, var) in before)
+        @test _count_master_artificial_vars(model) == 5
+
+        empty!(ws.branching_constraints)
+        MOI.delete(model, ci)
+        setup!(ws, Phase0())
+        @test _artificial_vars_by_row(ws) == before
+        @test _count_master_artificial_vars(model) == 4
+
+        # The artificial variables are found by the index of their row: a new
+        # row must not take the one of the deleted row.
+        @test _add_test_branching_row!(ws) != ci
+    end
+
+    @testset "[setup_reformulation] phase 0 after phase 1 has its own costs" begin
+        ws, _ = build_phase_test_context()
+        model = master_model(ws.decomp)
+        setup!(ws, Phase0())
+        setup!(ws, Phase1())
+        Vertigo.ColGen.teardown_reformulation!(ws, Phase1())
+        setup!(ws, Phase0())
+        s_pos, s_neg = only(values(ws.eq_art_vars))
+        variables = [
+            s_pos; s_neg; only(values(ws.leq_art_vars)); only(values(ws.geq_art_vars))
+        ]
+        for variable in variables
+            @test _obj_coeff(model, variable) ≈ 10_000.0 atol=1e-10
+        end
+        @test _count_master_artificial_vars(model) == 4
+    end
+
+    @testset "[setup_reformulation] phase 0 with other costs" begin
+        ws, _ = build_phase_test_context()
+        setup!(ws, Phase0())
+        setup!(ws, Phase0(500.0, 700.0))
+        model = master_model(ws.decomp)
+        s_pos, s_neg = only(values(ws.eq_art_vars))
+        @test _obj_coeff(model, s_pos) ≈ 500.0 atol=1e-10
+        @test _obj_coeff(model, s_neg) ≈ 500.0 atol=1e-10
+        @test _obj_coeff(model, only(values(ws.leq_art_vars))) ≈ 700.0 atol=1e-10
+    end
+end
+
 # ──────────────────────────────────────────────────────────────────
 # Entry point
 # ──────────────────────────────────────────────────────────────────
 
+function test_setup_reformulation_phase0_fixed_binary()
+    @testset "[setup_reformulation] phase 0 relaxes a fixed binary variable" begin
+        ws, _ = build_phase_test_context()
+        model = master_model(ws.decomp)
+        # A binary master variable that `fix` set to 1.
+        w = MOI.add_variable(model)
+        MOI.add_constraint(model, w, MOI.ZeroOne())
+        MOI.add_constraint(model, w, MOI.EqualTo(1.0))
+
+        Vertigo.ColGen.setup_reformulation!(ws, Phase0())
+
+        zero_one = MOI.ConstraintIndex{MOI.VariableIndex,MOI.ZeroOne}(w.value)
+        @test !MOI.is_valid(model, zero_one)
+        lb, ub = MOI.Utilities.get_bounds(model, Float64, w)
+        @test lb ≈ 1.0 atol=1e-10
+        @test ub ≈ 1.0 atol=1e-10
+    end
+end
+
 function test_setup_reformulation()
+    test_setup_reformulation_phase0_fixed_binary()
     test_setup_reformulation_phase0_relaxes_integrality()
     test_setup_reformulation_phase0_relaxes_branching_constraint()
     test_setup_reformulation_phase0_simplex_strategy()
+    test_setup_reformulation_phase0_keeps_artificial_vars()
     test_setup_reformulation_phase1_zeroes_costs()
     test_teardown_reformulation_phase1_restores_costs()
     test_teardown_reformulation_phase1_restores_new_column_cost()
     test_setup_reformulation_phase2_removes_art_vars()
     test_setup_reformulation_full_sequence()
+    test_setup_reformulation_phase0_cut()
 end

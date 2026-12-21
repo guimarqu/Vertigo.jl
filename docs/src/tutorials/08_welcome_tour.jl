@@ -123,10 +123,10 @@ Markdown.parse(join(rows, "\n"))
 #
 # - `max_cg_iterations` and the two `time_limit`s bound the effort; see
 #   [Options](@ref).
-# - `rmp_heuristic` and `rmp_time_limit` control the heuristic that solves
-#   the master with integer columns; see [Primal heuristics](@ref).
+# - `rmp_heuristic`, and the settings that begin with `rmp_`, control the
+#   heuristic that solves the master with integer columns; see [Primal heuristics](@ref).
 # - `dot_file` writes the search tree, drawn on
 #   [Branch-cut-and-price](@ref).
 # - `log_level` and `cg_log_level` control the logs.
 #
-# Strong branching exists but fails with HiGHS 1.29; see [Branching](@ref).
+# Strong branching is another choice; see [Branching](@ref).
