@@ -11,7 +11,9 @@ notation of the [home page](@ref "The problem it solves").
 
 ## The contract
 
-- The names exported by `Vertigo` are its public interface.
+- The public interface of `Vertigo` is the names it exports, those the
+  tutorials use, and the names it declares `public`, which you write with the
+  module: `Vertigo.run_column_generation`.
 - Some names are documented on this site but reached through a submodule,
   such as `Vertigo.TreeSearch.DualBoundBestFirstStrategy` or
   `Vertigo.OPTIMAL`. They are usable, but not exported: they may move

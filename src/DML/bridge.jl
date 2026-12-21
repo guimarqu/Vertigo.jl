@@ -24,15 +24,15 @@ To give every model the same parameters, pass them with the optimizer:
 
 ```julia
 opt = optimizer_with_attributes(HiGHS.Optimizer, "threads" => 1)
-decomp, sp_map = dantzig_wolfe_decomposition(model, ann; optimizer=opt)
+decomp, sp_map = Vertigo.dantzig_wolfe_decomposition(model, ann; optimizer=opt)
 ```
 
 To set a parameter on one model, call `MOI.set` on `master_model(decomp)`
 or on a model in `sp_models(decomp)`:
 
 ```julia
-MOI.set(master_model(decomp), MOI.Silent(), false)
-for (_, sp) in sp_models(decomp)
+MOI.set(Vertigo.master_model(decomp), MOI.Silent(), false)
+for (_, sp) in Vertigo.sp_models(decomp)
     MOI.set(sp, MOI.TimeLimitSec(), 10.0)
 end
 ```

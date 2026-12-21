@@ -35,8 +35,8 @@ Construct it from a decomposition and a config — symmetric to
 [`ColGen.ColGenWorkspace`](@ref):
 
 ```julia
-ws = BranchCutPriceWorkspace(decomp, BranchCutPriceConfig(...))
-output = run_branch_and_price(ws)
+ws = Vertigo.BranchCutPriceWorkspace(decomp, BranchCutPriceConfig(...))
+output = Vertigo.run_branch_and_price(ws)
 ```
 """
 mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparator}} <: TreeSearch.AbstractSearchSpace
