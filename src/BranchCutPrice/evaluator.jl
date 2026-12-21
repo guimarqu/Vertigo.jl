@@ -225,9 +225,12 @@ function TreeSearch.evaluate!(
         space.branching_strategy, space, node, cg_output
     )
 
-    # The LP relaxation of the node is in the one of the root: the root is
-    # unbounded too, and no other node can prove more.
+    # The LP relaxation of a node is inside the one of the root: when the root
+    # is bounded, every node is.
     if cg_output.status == ColGen.master_unbounded
+        if !TreeSearch.is_root(node)
+            error("The master LP of node $(node.id) is unbounded, but the one of the root is not.")
+        end
         delete!(space.open_node_bounds, node.id)
         space.unbounded = true
         space.best_dual_bound = is_minimization(space.ws) ? -Inf : Inf

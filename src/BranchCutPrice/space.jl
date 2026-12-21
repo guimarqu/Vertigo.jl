@@ -81,7 +81,7 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     dot_file::Union{Nothing,String}
     primal_heuristic::Union{Nothing,Function}
     has_run::Bool
-    unbounded::Bool  # a node has an unbounded master LP
+    unbounded::Bool  # the root has an unbounded master LP
 end
 
 """

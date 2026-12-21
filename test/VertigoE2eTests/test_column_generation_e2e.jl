@@ -479,6 +479,18 @@ function test_unbounded_master()
         @test output.best_dual_bound == -Inf
         @test output.nodes_explored == 1
     end
+    @testset "[branch_and_price] an unbounded master below the root throws" begin
+        space = BranchCutPriceWorkspace(
+            _unbounded_master_decomposition(), BranchCutPriceConfig()
+        )
+        root = Vertigo.TreeSearch.new_root(space)
+        child = Vertigo.TreeSearch.child_node(
+            space.id_counter, root, root.local_forward_diff, root.local_backward_diff
+        )
+        @test_throws "is unbounded, but the one of the root is not" begin
+            Vertigo.TreeSearch.evaluate!(BPEvaluator(), space, child)
+        end
+    end
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────

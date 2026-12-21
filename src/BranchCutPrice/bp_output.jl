@@ -23,7 +23,7 @@ Why a branch-and-price run ended.
 - `SEARCH_INCOMPLETE`: the search strategy dropped nodes that could hold a
   better solution (beam search). `best_dual_bound` covers them. Every other
   status takes precedence over it.
-- `UNBOUNDED`: the master LP of a node is unbounded, so is the LP relaxation
+- `UNBOUNDED`: the master LP of the root is unbounded, so is the LP relaxation
   of the model: the model is unbounded or infeasible. It takes precedence over
   every other status.
 """
