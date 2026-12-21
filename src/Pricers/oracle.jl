@@ -41,7 +41,7 @@ In minimization (swap the infinities in maximization):
 
 The pricing must end exact: when no solution improves, only a bound equal to the
 value of the best one proves that no column is missing. With a weaker bound, the
-result stays valid but branch-and-price can end with `BRANCHING_INCOMPLETE`.
+result stays valid but branch-and-price can end with `WEAK_DUAL_BOUND`.
 """
 struct OracleAnswer
     solutions::Vector{Vector{Float64}}

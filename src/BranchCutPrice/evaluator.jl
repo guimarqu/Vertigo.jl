@@ -79,9 +79,11 @@ end
 function _set_improving_incumbent!(space::BranchCutPriceWorkspace, sol)
     ColGen.check_integer_objective(space.ws, sol)
     space.incumbent = sol
-    # Neither an unbranchable node nor a node dropped by the beam search is
-    # popped again, so the new incumbent is the only thing that can prune it.
-    for bounds in (space.open_node_bounds, space.unbranchable_node_bounds)
+    # A node that left the tree with its bound, or that the beam search dropped,
+    # is not popped again: only the new incumbent can prune it.
+    for bounds in (
+        space.open_node_bounds, space.unbranchable_node_bounds, space.weak_node_bounds
+    )
         filter!(node_bound -> !_should_prune(space, node_bound.second), bounds)
     end
     return
@@ -259,7 +261,7 @@ function TreeSearch.evaluate!(
     # be feasible, so it leaves the tree with its bound.
     if _needs_more_columns(space, cg_output)
         delete!(space.open_node_bounds, node.id)
-        space.unbranchable_node_bounds[node.id] = node.dual_bound
+        space.weak_node_bounds[node.id] = node.dual_bound
         _recompute_global_dual_bound!(space)
         return TreeSearch.CUTOFF
     end

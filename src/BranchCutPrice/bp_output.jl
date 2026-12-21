@@ -11,12 +11,17 @@ Why a branch-and-price run ended.
 - `INFEASIBLE`: the tree was fully explored without an incumbent.
 - `NODE_LIMIT`: the node limit was reached first.
 - `TIME_LIMIT`: the time limit was reached first.
-- `BRANCHING_INCOMPLETE`: the search ended with nodes it could not branch,
-  whose bound the incumbent does not reach. Their projection onto the
-  original variables is integral but their columns are not, or the pricing
-  gave a bound too weak to prove that no column is missing.
-  `best_dual_bound` covers them. A node or time limit takes precedence over
-  it.
+- `BRANCHING_INCOMPLETE`: the search ended with nodes it could not branch:
+  their projection onto the original variables is integral but their
+  columns are not, and their bound is neither closed nor pruned by the
+  incumbent. `best_dual_bound` covers them. A node or time limit takes
+  precedence over it.
+- `WEAK_DUAL_BOUND`: the search ended with nodes it could not close, although
+  nothing is left to branch on or to price: their dual bound does not prove
+  that no column is missing. The usual cause is a pricing function whose bound
+  is below the value of its best solution. `best_dual_bound` covers them. A
+  node or time limit takes precedence over it, and it takes precedence over
+  `BRANCHING_INCOMPLETE`.
 - `SEARCH_INCOMPLETE`: the search strategy dropped nodes that could hold a
   better solution (beam search). `best_dual_bound` covers them. Every other
   status takes precedence over it.
@@ -27,6 +32,7 @@ Why a branch-and-price run ended.
     NODE_LIMIT
     TIME_LIMIT
     BRANCHING_INCOMPLETE
+    WEAK_DUAL_BOUND
     SEARCH_INCOMPLETE
 end
 
@@ -68,7 +74,8 @@ function ColGen.moi_termination_status(output::BPOutput)
     elseif status == TIME_LIMIT
         return MOI.TIME_LIMIT
     end
-    # BRANCHING_INCOMPLETE, SEARCH_INCOMPLETE: no MOI status says that no
-    # branching rule applies, or that the strategy dropped nodes.
+    # BRANCHING_INCOMPLETE, WEAK_DUAL_BOUND, SEARCH_INCOMPLETE: no MOI status
+    # says that no branching rule applies, that a bound is too weak to close a
+    # node, or that the strategy dropped nodes.
     return MOI.OTHER_LIMIT
 end

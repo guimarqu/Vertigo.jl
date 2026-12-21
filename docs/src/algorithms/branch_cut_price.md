@@ -134,7 +134,8 @@ and `value` for the incumbent, `objective_bound` for the best dual bound,
 | `INFEASIBLE` | the tree is explored, and no integer solution exists |
 | `NODE_LIMIT` | `node_limit` nodes evaluated first |
 | `TIME_LIMIT` | `time_limit` reached first |
-| `OTHER_LIMIT` | `raw_status` is `BRANCHING_INCOMPLETE`: nodes were left that could not be branched on (their columns are fractional although the original variables are integral, or the pricing gave a bound too weak to close them) |
+| `OTHER_LIMIT` | `raw_status` is `BRANCHING_INCOMPLETE`: nodes were left that could not be branched on (their columns are fractional although the original variables are integral) |
+| `OTHER_LIMIT` | `raw_status` is `WEAK_DUAL_BOUND`: nodes were left that nothing more can be done for, but that their dual bound does not close; check the bound that your pricing function returns |
 | `OTHER_LIMIT` | `raw_status` is `SEARCH_INCOMPLETE`: a beam search dropped nodes that could hold a better solution |
 
 Without JuMP, `run_branch_and_price` returns a `BPOutput`, which also holds the

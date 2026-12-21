@@ -291,9 +291,16 @@ function test_branch_and_price()
         children = TreeSearch.branch!(space, root)
         output = TreeSearch.output(space)
         @test isempty(children)
-        @test output.status == Vertigo.BRANCHING_INCOMPLETE
-        @test space.unbranchable_node_bounds[root.id] ≈ 150.0 atol = 1e-10
+        @test output.status == Vertigo.WEAK_DUAL_BOUND
+        @test space.weak_node_bounds[root.id] ≈ 150.0 atol = 1e-10
+        @test isempty(space.unbranchable_node_bounds)
         @test output.best_dual_bound ≈ 150.0 atol = 1e-10
+
+        # An incumbent at the bound closes the node after all.
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(150.0))
+        Vertigo.BranchCutPrice._recompute_global_dual_bound!(space)
+        @test TreeSearch.output(space).status == Vertigo.OPTIMAL
+        @test isempty(space.weak_node_bounds)
     end
 
     # Issue #235: the tolerance is 1e-6 relative to the incumbent, 1000 here,

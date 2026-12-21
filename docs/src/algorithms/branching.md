@@ -66,7 +66,7 @@ If every integer original variable is integral, there are two cases:
   it reaches the bound of the node, the node is closed as feasible. With exact
   pricing, it does. A pricing function that returns a bound weaker than its
   solution does not prove that no column is missing: the node keeps its
-  bound, and the run can end with status `BRANCHING_INCOMPLETE`
+  bound, and the run can end with status `WEAK_DUAL_BOUND`
 - the columns are fractional although the projection is integral: this
   happens with [identical](../generated/03_identical_machines.md) blocks, whose columns can mix
   while their sum stays integral. Vertigo cannot branch there; the node

@@ -39,7 +39,7 @@ function test_weak_pricing_bound_e2e()
     # Issue #255: the master is integral at 2, which the bound does not prove.
     @testset "[exact_bounds] an integral master above its bound is not optimal" begin
         output = _run_weak_pricing(_bins_with_weak_pricer(2))
-        @test output.status == Vertigo.BRANCHING_INCOMPLETE
+        @test output.status == Vertigo.WEAK_DUAL_BOUND
         @test output.incumbent.obj_value ≈ 2.0 atol=1e-6
         @test output.best_dual_bound <= 1.0 + 1e-6
     end
@@ -47,7 +47,7 @@ function test_weak_pricing_bound_e2e()
     # With one bin, single items leave the master infeasible.
     @testset "[exact_bounds] missing columns do not prove infeasibility" begin
         output = _run_weak_pricing(_bins_with_weak_pricer(1))
-        @test output.status == Vertigo.BRANCHING_INCOMPLETE
+        @test output.status == Vertigo.WEAK_DUAL_BOUND
         @test isnothing(output.incumbent)
         @test output.best_dual_bound <= 1.0 + 1e-6
     end
