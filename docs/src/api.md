@@ -51,14 +51,6 @@ ColGenLoggerWorkspace
 run_column_generation
 ColGenOutput
 ColGenStatus
-optimal
-master_infeasible
-subproblem_infeasible
-master_unbounded
-weak_dual_bound
-ip_pruned
-iteration_limit
-time_limit
 WentgesSmoothing
 NoStabilization
 ```
