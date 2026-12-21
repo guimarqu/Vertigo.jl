@@ -129,4 +129,4 @@ Markdown.parse(join(rows, "\n"))
 #   [Branch-cut-and-price](@ref).
 # - `log_level` and `cg_log_level` control the logs.
 #
-# Strong branching is another choice; see [Branching](@ref).
+# Strong branching exists but fails with HiGHS 1.29; see [Branching](@ref).
