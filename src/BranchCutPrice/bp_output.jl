@@ -19,9 +19,7 @@ Why a branch-and-price run ended.
 - `WEAK_DUAL_BOUND`: the search ended with nodes it could not close, although
   nothing is left to branch on or to price: their dual bound does not prove
   that no column is missing. The usual cause is a pricing function whose bound
-  is below the value of its best solution. `best_dual_bound` covers them. A
-  node or time limit takes precedence over it, and it takes precedence over
-  `BRANCHING_INCOMPLETE`.
+  is below the value of its best solution.
 - `SEARCH_INCOMPLETE`: the search strategy dropped nodes that could hold a
   better solution (beam search). `best_dual_bound` covers them. Every other
   status takes precedence over it.
