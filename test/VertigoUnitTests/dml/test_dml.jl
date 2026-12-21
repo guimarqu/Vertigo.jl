@@ -169,6 +169,21 @@ function test_dml_pure_master_missing_bounds()
     end
 end
 
+# The master LP drops the integrality of `y`, so its bounds alone keep it in
+# [0, 1].
+function test_dml_binary_pure_master_bounds()
+    @testset "[dml] wider bounds of a binary master variable are tightened" begin
+        decomp = build_pure_master_y_decomp(
+            y -> (set_binary(y); set_lower_bound(y, -3); set_upper_bound(y, 5))
+        )
+        master = master_model(decomp)
+        id = only(pure_master_variables(decomp)).id
+        lb, ub = MOI.Utilities.get_bounds(master, Float64, id)
+        @test lb ≈ 0.0 atol=1e-10
+        @test ub ≈ 1.0 atol=1e-10
+    end
+end
+
 function test_dml_solver_parameters()
     @testset "[dml] models are silent and take parameters after decomposition" begin
         silent(m) = MOI.get(m, MOI.Silent())
@@ -317,6 +332,41 @@ function test_dml_unassigned_constraints()
         ann(::Val{:knapsack}, k) = nothing
         @test_throws ["Constraint knapsack[1]", "assigned to neither the master nor a subproblem"] (
             dantzig_wolfe_decomposition(model, ann)
+        )
+    end
+end
+
+function test_dml_unsupported_constraint_types()
+    for (name, add!) in [
+        ("semicontinuous", w -> @constraint(owner_model(w), w in Semicontinuous(2, 4))),
+        ("semi-integer", w -> @constraint(owner_model(w), w in Semiinteger(2, 4))),
+    ]
+        @testset "[dml] a $name variable is rejected" begin
+            model = Model()
+            @variable(model, x[1:2], Bin)
+            @variable(model, w)
+            add!(w)
+            @constraint(model, cover, x[1] + x[2] + w >= 1)
+            @test_throws "does not support the constraint" (
+                @dantzig_wolfe model begin
+                    x[i] => subproblem(i)
+                    w => master()
+                    cover => master()
+                end
+            )
+        end
+    end
+    @testset "[dml] a vector constraint is rejected" begin
+        model = Model()
+        @variable(model, x[1:2], Bin)
+        @constraint(model, pair, x in SOS1())
+        @constraint(model, cover, x[1] + x[2] >= 1)
+        @test_throws "does not support the constraint" (
+            @dantzig_wolfe model begin
+                x[i] => subproblem(i)
+                pair => master()
+                cover => master()
+            end
         )
     end
 end
@@ -520,15 +570,33 @@ function test_dml_subproblem_variable_integrality()
     end
 end
 
+function test_dml_feasibility_sense()
+    @testset "[dml] a model without an objective is a minimization" begin
+        model = Model()
+        @variable(model, x[k in 1:2, t in 1:2], Bin)
+        @constraint(model, assign[t in 1:2], sum(x[k, t] for k in 1:2) == 1)
+        decomp, _ = @dantzig_wolfe model begin
+            x[k, _] => subproblem(k)
+            assign[_] => master()
+        end
+        @test Vertigo.Reformulation.is_minimization(decomp)
+        sense = MOI.get(master_model(decomp), MOI.ObjectiveSense())
+        @test sense == MOI.MIN_SENSE
+    end
+end
+
 function test_dml()
+    test_dml_feasibility_sense()
     test_dml_macro_basic_gap()
     test_dml_annotation_function()
     test_dml_containers_real_indices()
     test_dml_pure_master_variables()
     test_dml_pure_master_missing_bounds()
+    test_dml_binary_pure_master_bounds()
     test_dml_solver_parameters()
     test_dml_subproblem_constraint_foreign_variable()
     test_dml_unassigned_constraints()
+    test_dml_unsupported_constraint_types()
     test_dml_ranged_master_constraint()
     test_dml_setup_variable()
     test_dml_subproblem_variable_integrality()

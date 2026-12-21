@@ -396,6 +396,29 @@ function test_dml_dual_bound_fixed_pure_master()
     end
 end
 
+# `cover` needs both variables, so the optimum is 11000 + 24000. These costs are
+# above the one of an artificial variable: only Phase 1 proves feasibility.
+function test_dml_phase1_pure_master()
+    @testset "[dml] Phase 1 with a pure master variable finds the problem feasible" begin
+        model = Model(HiGHS.Optimizer)
+        set_silent(model)
+        @variable(model, x[k in 1:1], Bin)
+        @variable(model, w, Bin)
+        @constraint(model, cover, x[1] + w >= 2)
+        @objective(model, Min, 11000 * x[1] + 24000 * w)
+        decomp, _ = @dantzig_wolfe model begin
+            x[k] => subproblem(k)
+            w => master()
+            cover => master()
+        end
+        output = run_branch_and_price(
+            BranchCutPriceWorkspace(decomp, BranchCutPriceConfig())
+        )
+        @test output.status == Vertigo.OPTIMAL
+        @test output.incumbent.obj_value ≈ 35000 rtol=1e-6
+    end
+end
+
 # 1 <= x[1] + x[2] <= 2 written as two master constraints: the minimum of
 # x[1] + x[2] over binaries is 1.
 function test_dml_ranged_constraint_as_two_rows()
@@ -563,6 +586,7 @@ function test_dml_e2e()
     end
     test_dml_objective_constant_incumbent()
     test_dml_dual_bound_fixed_pure_master()
+    test_dml_phase1_pure_master()
     test_dml_ranged_constraint_as_two_rows()
     test_dml_bin_packing_too_few_bins()
 end

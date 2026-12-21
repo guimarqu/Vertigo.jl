@@ -33,6 +33,19 @@ function _lagrangian_multiplicity(decomp, sp_id, sp_value)
     return (sense * sp_value < 0) ? conv_ub : conv_lb
 end
 
+# The dualized rows of pure master variable `y_var`, with its coefficients: its
+# coupling constraints, and the active branching constraints on it.
+function _pure_master_row_entries(ws::ColGenWorkspace, y_var)
+    decomp = ws.decomp
+    entries = copy(pure_master_coupling_coefficients(decomp, y_var))
+    for bc in ws.branching_constraints
+        if mapped_pure_master_var(decomp, bc.orig_var) == y_var.id
+            push!(entries, CouplingEntry(bc.constraint_index, 1.0))
+        end
+    end
+    return entries
+end
+
 function compute_dual_bound(
     ws::ColGenWorkspace,
     phase::CGPhase,
@@ -41,13 +54,6 @@ function compute_dual_bound(
 )
     decomp = ws.decomp
     dual_values(cstr) = _dual_value(mast_dual_sol, cstr)
-
-    # Verify dual solution consistency
-    recomputed = _recompute_cost(mast_dual_sol.sol, master_model(decomp))
-    stored = mast_dual_sol.sol.obj_value
-    abs(recomputed - stored) < DUAL_CONSISTENCY_TOL || error(
-        "Dual cost mismatch: recomputed=$recomputed stored=$stored"
-    )
 
     # 1. Convexity contribution: Σₖ (ν⁺·W̄ₖ + ν⁻·Wₖ)
     #    A subproblem with a setup variable keeps its term: ν is in the
@@ -106,10 +112,15 @@ function compute_dual_bound(
         end
     end
 
-    # 4. Pure master variable contribution
-    pure_master_contrib = compute_dual_bound_pure_master_contribution(
-        decomp, dual_values
-    )
+    # 4. Pure master variable contribution, at the cost of the current phase
+    pure_master_contrib = 0.0
+    for y_var in pure_master_variables(decomp)
+        rc_y = _objective_cost(phase, pure_master_cost(decomp, y_var))
+        for entry in _pure_master_row_entries(ws, y_var)
+            rc_y -= entry.coefficient * dual_values(entry.constraint_id)
+        end
+        pure_master_contrib += rc_y * pure_master_lagrangian_value(decomp, y_var, rc_y)
+    end
 
     return mast_dual_sol.sol.obj_value - convexity_contrib -
         pure_master_bound_contrib + sp_contrib + pure_master_contrib

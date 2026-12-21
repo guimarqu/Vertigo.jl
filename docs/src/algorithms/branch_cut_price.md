@@ -94,14 +94,17 @@ A node is closed, and no child is created, when:
 
 - its master is infeasible, or a subproblem is, or its column generation
   stopped because the bound reached the incumbent
-- its bound reaches the incumbent: ``z_{DB} \ge z_{IP} - 10^{-6}`` in
-  minimisation, the tolerance `tol`; with an
+- its bound reaches the incumbent: ``z_{DB} \ge z_{IP} - 10^{-6}
+  \max(1, |z_{IP}|)`` in minimisation, with the tolerance `tol`; with an
   [integer objective](@ref "Integer objective"), the bound is rounded first
+  and the tolerance is absolute
 - column generation met an integer solution that improves the incumbent and
   closes the gap of the node
 
-A node whose column generation hit the time limit stays open, with its bound,
-and the search stops.
+When the `time_limit` of the search is reached during column generation, the
+node stays open, with its bound, and the search stops. The limits of one column
+generation run, set in [`ColGenConfig`](@ref), do not close a node either: see
+[When nothing can be branched on](@ref).
 
 ## Primal heuristics at the node
 
@@ -132,6 +135,8 @@ and `value` for the incumbent, `objective_bound` for the best dual bound,
 | `NODE_LIMIT` | `node_limit` nodes evaluated first |
 | `TIME_LIMIT` | `time_limit` reached first |
 | `OTHER_LIMIT` | `raw_status` is `BRANCHING_INCOMPLETE`: nodes were left that could not be branched on (their columns are fractional although the original variables are integral) |
+| `OTHER_LIMIT` | `raw_status` is `WEAK_DUAL_BOUND`: nodes were left that nothing more can be done for, but that their dual bound does not close; check the bound that your pricing function returns |
+| `OTHER_LIMIT` | `raw_status` is `SEARCH_INCOMPLETE`: a beam search dropped nodes that could hold a better solution |
 
 Without JuMP, `run_branch_and_price` returns a `BPOutput`, which also holds the
 master LP value at the root after the cut rounds. Its status values are not
@@ -194,7 +199,7 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 | `strategy`, `node_limit`, `time_limit` | [Select a node](@ref) |
 | `colgen`, `separator`, `max_cut_rounds`, `min_gap_improvement` | [Evaluate the node](@ref) |
 | `tol` | [Close or keep the node](@ref) |
-| `primal_heuristic`, `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `initial_solution` | [Primal heuristics at the node](@ref) |
+| `primal_heuristic`, `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `rmp_node_limit`, `initial_solution` | [Primal heuristics at the node](@ref) |
 | `branching_strategy` | [Branch](@ref) |
 | `log_level`, `cg_log_level`, `dot_file` | [The search log](@ref) and [the tree file](@ref "Example: the search tree") |
 

@@ -22,7 +22,7 @@ using Vertigo.Branching: find_fractional_variables,
     BranchingCandidate, MostFractionalRule, LeastFractionalRule,
     select_candidates, MostFractionalBranching, select_branching_variable,
     bp_master_model, most_fractional_original_variable
-using Vertigo.BranchCutPrice: _check_rmp_ip_objective, solve_restricted_master_ip!,
+using Vertigo.BranchCutPrice: _master_objective, solve_restricted_master_ip!,
     _rmp_time_limit, _is_rmp_heuristic_due
 
 # ────────────────────────────────────────────────────────────────────────────────────────
@@ -193,6 +193,9 @@ include("colgen/test_build_cut_saf.jl")
 include("colgen/test_column_pool.jl")
 include("colgen/test_max_cg_iterations.jl")
 include("colgen/test_integer_objective.jl")
+include("colgen/test_master_optimization.jl")
+include("colgen/test_exact_pricing.jl")
+include("colgen/test_infeasibility_proof.jl")
 include("colgen/test_dual_bounds.jl")
 include("colgen/test_pricing_optimization.jl")
 include("pricers/test_knapsack.jl")
@@ -251,8 +254,13 @@ function run()
     test_cut_pool_tracker()
     test_max_cg_iterations()
     test_integer_objective()
+    test_master_optimization()
+    test_exact_pricing()
+    test_infeasibility_proof()
     test_colgen_dual_bound_pure_master_without_upper_bound()
     test_colgen_dual_bound_fixed_pure_master()
+    test_colgen_dual_bound_pure_master_phase1()
+    test_colgen_dual_bound_branched_pure_master()
     test_colgen_pricing_optimization_optional_subproblem()
     test_knapsack_pricer()
     test_oracle_pricer()
@@ -268,7 +276,9 @@ function run()
     test_branch_and_price()
     test_rmp_heuristic()
     test_rmp_heuristic_artificial_variables()
+    test_rmp_heuristic_artificial_variable_noise()
     test_rmp_heuristic_settings()
+    test_rmp_heuristic_node_limit()
     test_rmp_heuristic_at_unbranchable_node()
     test_cut_separation()
     test_external_solution()

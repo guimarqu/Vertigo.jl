@@ -65,9 +65,10 @@ export mapped_original_var, mapped_subproblem_var, mapped_pure_master_var
 export original_variables, orig_var_type
 export subproblem_ids, subproblem_variables, subproblem_fixed_cost
 export subproblem_variable_is_integer
-export convexity_bounds, nb_subproblem_multiplicity, has_setup_variable
+export convexity_bounds, nb_subproblem_multiplicity, has_setup_variable, setup_variable
 export pure_master_variables, pure_master_cost, pure_master_bounds
 export pure_master_is_integer, pure_master_coupling_coefficients
+export integer_pure_master_variables
 export coupling_constraints, is_minimization
 export solution_value, nonzero_entries, subproblem_id, objective_value
 export record_column!, get_column_solution, get_column_sp_id, get_column_cost

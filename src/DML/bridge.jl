@@ -64,6 +64,7 @@ function dantzig_wolfe_decomposition(
     model::JuMP.Model, dw_annotation;
     optimizer=nothing
 )
+    _check_constraint_types(model)
     master_vars = _master_variables(model, dw_annotation)
     sp_vars_partition = _partition_subproblem_variables(
         model, dw_annotation
@@ -79,7 +80,7 @@ function dantzig_wolfe_decomposition(
     # Create master JuMP model
     master_model = JuMP.Model()
     JuMP.set_objective_sense(
-        master_model, JuMP.objective_sense(model)
+        master_model, _objective_sense(model)
     )
 
     var_mapping = VariableMapping()
@@ -167,15 +168,14 @@ function dantzig_wolfe_decomposition(
     _warn_if_not_incremental(_unwrap_optimizer(JuMP.backend(master_model)))
 
     # Deterministic sp_id mapping
-    sorted_ids = sort(collect(user_sp_ids))
+    sorted_ids = _sort_indexes(collect(user_sp_ids))
     sp_id_map = Dict(
         id => PricingSubproblemId(i)
         for (i, id) in enumerate(sorted_ids)
     )
 
     # Build DWReformulation via builder
-    sense = JuMP.objective_sense(model)
-    minimize = (sense == MOI.MIN_SENSE)
+    minimize = _objective_sense(model) == MOI.MIN_SENSE
     builder = DWReformulationBuilder{JuMP.VariableRef}(
         minimize=minimize
     )
@@ -194,7 +194,7 @@ function dantzig_wolfe_decomposition(
         sp_id = sp_id_map[user_id]
         sp_model = sp_jump_models[user_id]
         for (var_name, indexes) in var_by_names
-            for idx in sort(collect(indexes))
+            for idx in _sort_indexes(collect(indexes))
                 orig_var = get_scalar_object(model, var_name, idx)
                 reform_var = var_mapping[orig_var]
                 moi_idx = JuMP.index(reform_var)
@@ -259,6 +259,35 @@ function dantzig_wolfe_decomposition(
     return (decomp, sp_id_map)
 end
 
+const _VariableDomain = Union{
+    MOI.GreaterThan{Float64},MOI.LessThan{Float64},MOI.EqualTo{Float64},
+    MOI.ZeroOne,MOI.Integer
+}
+const _ScalarSet = Union{
+    MOI.GreaterThan{Float64},MOI.LessThan{Float64},MOI.EqualTo{Float64},
+    MOI.Interval{Float64}
+}
+
+_is_supported(::Type{JuMP.VariableRef}, S) = S <: _VariableDomain
+_is_supported(::Type{JuMP.AffExpr}, S) = S <: _ScalarSet
+_is_supported(_, _) = false
+
+# The decomposition copies the bounds and the integrality of the variables, and
+# the scalar affine rows. Anything else, such as a semicontinuous domain, would
+# be lost.
+function _check_constraint_types(model)
+    for (F, S) in JuMP.list_of_constraint_types(model)
+        if !_is_supported(F, S)
+            constr = first(JuMP.all_constraints(model, F, S))
+            throw(ArgumentError(
+                "@dantzig_wolfe does not support the constraint $constr, of " *
+                "type $F in $S."
+            ))
+        end
+    end
+    return
+end
+
 # A subproblem constraint is copied with the terms of its subproblem's
 # variables only: a variable of another subproblem or of the master would
 # silently drop out of it.
@@ -303,6 +332,13 @@ end
 
 _object_label(name, ::Tuple{}) = string(name)
 _object_label(name, idx) = string(name, "[", join(idx, ", "), "]")
+
+# A model without an objective is a minimization of 0: column generation needs a
+# sense for its artificial variables.
+function _objective_sense(model)
+    sense = JuMP.objective_sense(model)
+    return sense == MOI.FEASIBILITY_SENSE ? MOI.MIN_SENSE : sense
+end
 
 function _get_optimizer(model::JuMP.Model)
     be = JuMP.backend(model)
@@ -387,7 +423,7 @@ function _register_coupling_data!(
     end
 
     for (constr_name, constr_indexes) in master_constrs
-        for idx in sort(collect(constr_indexes))
+        for idx in _sort_indexes(collect(constr_indexes))
             orig_constr = get_scalar_object(
                 model, constr_name, idx
             )
@@ -457,7 +493,7 @@ function _register_pure_master_data!(
     isempty(master_vars) && return
 
     for (var_name, indexes) in master_vars
-        for idx in sort(collect(indexes))
+        for idx in _sort_indexes(collect(indexes))
             orig_var = get_scalar_object(model, var_name, idx)
             reform_var = var_mapping[orig_var]
             moi_idx = JuMP.index(reform_var)

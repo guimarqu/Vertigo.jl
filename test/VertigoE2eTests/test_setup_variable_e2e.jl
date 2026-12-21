@@ -92,14 +92,35 @@ end
 function test_setup_variable_column_reduced_cost()
     for phase in (Phase2(), Phase1())
         @testset "[setup_variable] column_reduced_cost adds nothing ($(nameof(typeof(phase))))" begin
-            ws, sp_id, _, _, _, dual_sol = _setup_variable_instance()
+            ws, sp_id, y, z, _, dual_sol = _setup_variable_instance()
             # Raw value of the column y = z1 = 1, by hand: 3 - 3.5.
-            sol = _SpSolution(sp_id, -0.5, Tuple{MOI.VariableIndex,Float64}[])
+            sol = _SpSolution(sp_id, -0.5, [(y, 1.0), (z[1], 1.0)])
             rc = column_reduced_cost(
                 ws, phase, PricingPrimalSolution(sp_id, sol), dual_sol
             )
             @test rc ≈ -0.5 atol = 1e-10
         end
+    end
+    # The solver accepts z1 = 1e-6 with y = 0, within its tolerance. Such a column
+    # must not improve: no convexity row would limit its use.
+    @testset "[setup_variable] a column with a setup variable at 0 is empty" begin
+        ws, sp_id, _, z, _, dual_sol = _setup_variable_instance()
+        # Raw value, by hand: -3.5 × 1e-6.
+        sol = _SpSolution(sp_id, -3.5e-6, [(z[1], 1e-6)])
+        rc = column_reduced_cost(
+            ws, Phase2(), PricingPrimalSolution(sp_id, sol), dual_sol
+        )
+        @test rc ≈ 0.0 atol = 1e-10
+    end
+end
+
+function test_setup_variable_solution_value()
+    @testset "[setup_variable] solution_value reads the entries of a solution" begin
+        y, z1, z2 = MOI.VariableIndex.(1:3)
+        sol = _SpSolution(PricingSubproblemId(1), 0.0, [(z2, 3.0), (y, 1.0)])
+        @test solution_value(sol, y) ≈ 1.0 atol = 1e-10
+        @test solution_value(sol, z1) ≈ 0.0 atol = 1e-10
+        @test solution_value(sol, z2) ≈ 3.0 atol = 1e-10
     end
 end
 
@@ -210,6 +231,7 @@ function test_setup_variable_e2e()
     test_setup_variable_builder()
     test_setup_variable_reduced_costs()
     test_setup_variable_column_reduced_cost()
+    test_setup_variable_solution_value()
     test_setup_variable_column_insertion()
     test_setup_variable_dual_bound()
     test_setup_variable_lagrangian_subgradient()

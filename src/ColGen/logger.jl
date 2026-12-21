@@ -48,6 +48,7 @@ is_better_dual_bound(lws::ColGenLoggerWorkspace, args...)             = is_bette
 colgen_phase_output_type(lws::ColGenLoggerWorkspace)                  = colgen_phase_output_type(lws.inner)
 has_artificial_vars_in_solution(lws::ColGenLoggerWorkspace, args...)   = has_artificial_vars_in_solution(lws.inner, args...)
 artificial_variables(lws::ColGenLoggerWorkspace)                      = artificial_variables(lws.inner)
+has_rounded_bounds(lws::ColGenLoggerWorkspace)                        = has_rounded_bounds(lws.inner)
 tightest_bound(lws::ColGenLoggerWorkspace, bound)                     = tightest_bound(lws.inner, bound)
 check_integer_objective(lws::ColGenLoggerWorkspace, solution)         = check_integer_objective(lws.inner, solution)
 new_phase_output(O, lws::ColGenLoggerWorkspace, args...)              = new_phase_output(O, lws.inner, args...)
@@ -70,6 +71,8 @@ compute_sp_init_pb(lws::ColGenLoggerWorkspace, sp)                    = compute_
 is_subproblem_optional(lws::ColGenLoggerWorkspace, sp_id)             = is_subproblem_optional(lws.inner, sp_id)
 max_cg_iterations(lws::ColGenLoggerWorkspace)                         = max_cg_iterations(lws.inner)
 set_max_cg_iterations!(lws::ColGenLoggerWorkspace, n::Int)            = set_max_cg_iterations!(lws.inner, n)
+run_time_limit(lws::ColGenLoggerWorkspace)                            = run_time_limit(lws.inner)
+set_run_time_limit!(lws::ColGenLoggerWorkspace, seconds::Float64)     = set_run_time_limit!(lws.inner, seconds)
 start_timer!(lws::ColGenLoggerWorkspace)                              = start_timer!(lws.inner)
 set_deadline!(lws::ColGenLoggerWorkspace, deadline::Float64)          = set_deadline!(lws.inner, deadline)
 
