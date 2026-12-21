@@ -4,7 +4,7 @@
 
 using Vertigo.ColGen: Phase0, Phase1, ExactStage, ColGenIterationOutput,
     ColGenPhaseOutput, MasterPrimalSolution, PrimalMoiSolution,
-    new_phase_output, setup_reformulation!, artificial_variables
+    new_phase_output, phase_id, setup_reformulation!, artificial_variables
 using Vertigo.TreeSearch: new_root
 
 # ── Time limit e2e tests on GAP class A ──────────────────────────────────
@@ -67,7 +67,7 @@ function test_time_limit_early_phase()
             )
             @test output.colgen_converged == converged
             # The bound of Phase 1 is one on the artificial variables.
-            @test output.incumbent_dual_bound === (phase isa Phase1 ? nothing : 3.0)
+            @test output.incumbent_dual_bound === (phase_id(phase) == 1 ? nothing : 3.0)
         end
     end
 end

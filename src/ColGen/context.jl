@@ -402,6 +402,10 @@ end
 struct Phase1 end   # Minimise sum of artificial variables (feasibility)
 struct Phase2 end   # Optimise original objective, no artificial variables
 
+phase_id(::Phase0) = 0
+phase_id(::Phase1) = 1
+phase_id(::Phase2) = 2
+
 const MasterLpPhase = Union{Phase0,Phase1,Phase2}   # the phases that solve the master LP
 const CGPhase = Union{SubgradientPhase,MasterLpPhase}
 
@@ -820,7 +824,7 @@ function new_phase_output(
     end
     converged = converged &&
         _is_conclusive(ws, phase, primal_sol, has_art, inc_dual_bound)
-    if phase isa Phase1
+    if phase_id(phase) == 1
         # It bounds the sum of the artificial variables, not the objective.
         inc_dual_bound = nothing
     end
