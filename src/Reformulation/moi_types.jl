@@ -67,6 +67,26 @@ TaggedCI(ci::MOI.ConstraintIndex{_VI,MOI.GreaterThan{Float64}}) =
 TaggedCI(ci::MOI.ConstraintIndex{F,S}) where {F,S} =
     error("unsupported constraint type: $F-in-$S")
 
+"""
+    with_typed_ci(f, tagged_ci)
+
+Call `f` on the `MOI.ConstraintIndex` that the [`TaggedCI`](@ref) `tagged_ci` stands
+for, with its concrete type restored, and return what `f` returns. This is how a
+`TaggedCI` reaches an MOI call.
+
+```jldoctest
+julia> using JuMP
+
+julia> model = Model(); @variable(model, x); c = @constraint(model, x <= 2);
+
+julia> tagged_ci = Vertigo.TaggedCI(index(c));
+
+julia> Vertigo.with_typed_ci(tagged_ci) do ci
+           MOI.get(backend(model), MOI.ConstraintSet(), ci)
+       end
+MathOptInterface.LessThan{Float64}(2.0)
+```
+"""
 @inline function with_typed_ci(f, idx::TaggedCI)
     ci_type = _ci_type(idx.kind)
     return f(ci_type(idx.value))

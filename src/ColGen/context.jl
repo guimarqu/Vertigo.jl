@@ -410,8 +410,32 @@ const MasterLpPhase = Union{Phase0,Phase1,Phase2}   # the phases that solve the 
 const CGPhase = Union{SubgradientPhase,MasterLpPhase}
 
 struct ExactStage end
+
+"""
+    NoStabilization
+
+The duals of the master LP, used as they are to price. Column generation runs
+without stabilization when `smoothing_alpha` of [`ColGenConfig`](@ref) is 0.
+"""
 struct NoStabilization end
 
+"""
+    ColGenStatus
+
+How a column generation run ended, in the `status` field of a
+[`Vertigo.ColGenOutput`](@ref):
+
+- `optimal`: the master LP is solved over all columns
+- `master_infeasible`: the master LP has no solution
+- `subproblem_infeasible`: a subproblem has no solution
+- `master_unbounded`: the master LP is unbounded
+- `weak_dual_bound`: no more columns, but the bound proves nothing
+- `ip_pruned`: the bound reached the incumbent of the search
+- `iteration_limit`: `max_cg_iterations` reached
+- `time_limit`: the time limit reached
+
+The values are not exported: write `Vertigo.optimal`.
+"""
 @enum ColGenStatus optimal master_infeasible subproblem_infeasible iteration_limit ip_pruned time_limit master_unbounded weak_dual_bound
 
 # Only the first run uses the subgradient: the next ones (cut rounds, nodes,
@@ -889,6 +913,21 @@ end
 # COLGEN OUTPUT
 # ────────────────────────────────────────────────────────────────────────────────────────
 
+"""
+    ColGenOutput
+
+The result of [`Vertigo.run_col_gen`](@ref) and
+[`Vertigo.run_column_generation`](@ref).
+
+Fields:
+- `status`: how the run ended, a [`Vertigo.ColGenStatus`](@ref)
+- `master_lp_obj`: the value of the last master LP, or `nothing` if the run
+  ended without one
+- `incumbent_dual_bound`: the best dual bound, or `nothing` if none was proved
+- `ip_incumbent`: the best integer solution met on the way, or `nothing`
+- `master_lp_primal_sol`: the solution of the last master LP, or `nothing`
+- `is_minimization`: the sense of the objective
+"""
 struct ColGenOutput
     status::ColGenStatus
     master_lp_obj::Union{Nothing,Float64}

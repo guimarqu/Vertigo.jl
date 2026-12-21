@@ -133,16 +133,102 @@ coupling_constraints(d::DWReformulation) = d.coupling_cstrs
 is_minimization(d::DWReformulation) = d.minimize
 
 # MOI model accessors
+"""
+    master_model(decomp) -> MOI.ModelLike
+
+Return the master model of `decomp`, or `nothing` before [`set_models!`](@ref)
+attaches one.
+"""
 master_model(d::DWReformulation) = d.master_model
+
+"""
+    sp_model(decomp, sp_id)
+
+Return what prices subproblem `sp_id`: its MOI model, or the pricer set with
+[`set_pricer!`](@ref).
+
+Throws a `KeyError` if `decomp` has no model for `sp_id`.
+"""
 sp_model(d::DWReformulation, sp_id) = d.sp_models[sp_id]
+
+"""
+    sp_models(decomp) -> Dict{PricingSubproblemId,Any}
+
+Return the models (or pricers) of the subproblems, keyed by subproblem id.
+
+The dictionary is the one `decomp` holds, not a copy: changing it changes the
+decomposition.
+"""
 sp_models(d::DWReformulation) = d.sp_models
+
+"""
+    convexity_ub_ci(decomp, sp_id) -> TaggedCI
+
+Return the master row that bounds from above the number of columns of
+subproblem `sp_id`.
+
+Throws a `KeyError` if `sp_id` has no such row; see [`has_convexity_ub`](@ref).
+"""
 convexity_ub_ci(d::DWReformulation, sp_id) = d.convexity_ub[sp_id]
+
+"""
+    convexity_lb_ci(decomp, sp_id) -> TaggedCI
+
+Return the master row that bounds from below the number of columns of
+subproblem `sp_id`.
+
+Throws a `KeyError` if `sp_id` has no such row; see [`has_convexity_lb`](@ref).
+"""
 convexity_lb_ci(d::DWReformulation, sp_id) = d.convexity_lb[sp_id]
+
+"""
+    has_convexity_ub(decomp, sp_id) -> Bool
+
+Return whether subproblem `sp_id` has an upper convexity row in the master.
+"""
 has_convexity_ub(d::DWReformulation, sp_id) = haskey(d.convexity_ub, sp_id)
+
+"""
+    has_convexity_lb(decomp, sp_id) -> Bool
+
+Return whether subproblem `sp_id` has a lower convexity row in the master.
+"""
 has_convexity_lb(d::DWReformulation, sp_id) = haskey(d.convexity_lb, sp_id)
+
+"""
+    convexity_ub_pairs(decomp) -> Dict{PricingSubproblemId,TaggedCI}
+
+Return the upper convexity row of each subproblem, keyed by subproblem id.
+The dictionary is the one `decomp` holds, not a copy.
+"""
 convexity_ub_pairs(d::DWReformulation) = d.convexity_ub
+
+"""
+    convexity_lb_pairs(decomp) -> Dict{PricingSubproblemId,TaggedCI}
+
+Return the lower convexity row of each subproblem, keyed by subproblem id.
+The dictionary is the one `decomp` holds, not a copy.
+"""
 convexity_lb_pairs(d::DWReformulation) = d.convexity_lb
 
+"""
+    set_models!(decomp, master, sp_models, conv_ub, conv_lb)
+
+Attach the solver models to `decomp`, replacing any attached before.
+
+Inputs:
+- `master`: the master `MOI.ModelLike`, holding the coupling constraints and the
+  convexity rows
+- `sp_models`: a `Dict{PricingSubproblemId,Any}` from each subproblem to its
+  `MOI.ModelLike`
+- `conv_ub`, `conv_lb`: `Dict{PricingSubproblemId,TaggedCI}`s from each
+  subproblem to its upper and lower convexity rows in `master`; note the upper
+  one comes first
+
+Nothing is checked against the decomposition: a missing subproblem or row shows
+up only when the solver reaches it. See
+[Build a decomposition by hand](@ref) for a complete use.
+"""
 function set_models!(
     d::DWReformulation, master, sps, conv_ub, conv_lb
 )

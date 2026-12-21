@@ -14,9 +14,36 @@ struct ColumnRecord
     original_cost::Float64
 end
 
+"""
+    column_sp_id(column) -> PricingSubproblemId
+
+Return the id of the subproblem that generated `column`.
+"""
 column_sp_id(rec::ColumnRecord) = rec.sp_id
+
+"""
+    column_original_cost(column) -> Float64
+
+Return the cost of `column` in the original objective: the fixed cost of its
+subproblem plus the original costs of its variables times their values.
+"""
 column_original_cost(rec::ColumnRecord) = rec.original_cost
+
+"""
+    pricing_objective_value(column) -> Float64
+
+Return the objective value the pricing subproblem reported for the solution of
+`column`, under the reduced costs of the iteration that generated it. A column
+made from a solution given by the user, which no pricing produced, has `0.0`.
+"""
 pricing_objective_value(rec::ColumnRecord) = rec.solution.obj_value
+
+"""
+    column_nonzero_entries(column) -> Vector{Tuple{MOI.VariableIndex,Float64}}
+
+Return the `(subproblem variable, value)` pairs of `column`, with the zero values
+left out, sorted by variable index.
+"""
 column_nonzero_entries(rec::ColumnRecord) = rec.solution.entries
 
 """

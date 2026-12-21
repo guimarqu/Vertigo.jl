@@ -262,6 +262,7 @@ any (`has_values`). `raw_status` says how column generation ended:
 | `optimal` | the master LP is solved over all columns: ``z_{MLP} = z_{DB}``, up to the rounding with an [integer objective](@ref "Integer objective") |
 | `master_infeasible` | no combination of columns satisfies the master constraints, proved by the dual bound of Phase 1 |
 | `subproblem_infeasible` | a subproblem has no solution |
+| `master_unbounded` | the master LP is unbounded in Phase 2: the model is unbounded or infeasible |
 | `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight |
 | `time_limit` | the time limit reached; same |
 | `ip_pruned` | the bound reached the incumbent of the search tree |
