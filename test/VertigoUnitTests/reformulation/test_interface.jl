@@ -97,7 +97,7 @@ function test_reformulation_id_order()
 
     @testset "[reformulation] the hash of a row depends on its index and its kind" begin
         row = TaggedCI(3, Vertigo.Reformulation.SAF_EQ)
-        @test hash(row) == hash(3, hash(0x00, zero(UInt)))
+        @test hash(row, zero(UInt)) == hash(3, hash(0x00, zero(UInt)))
         @test hash(row) != hash(TaggedCI(3, Vertigo.Reformulation.SAF_LEQ))
         @test hash(row) != hash(TaggedCI(4, Vertigo.Reformulation.SAF_EQ))
     end
