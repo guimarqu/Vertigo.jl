@@ -114,8 +114,10 @@ to one, so the master LP minimises the total infeasibility.
 verdict on feasibility must be a proof.
 
 **Hands on**: no artificial variable left, Phase 2; artificial variables
-left after convergence, the master is infeasible and the run ends with
-status `master_infeasible`.
+left after convergence and a positive dual bound, the master is infeasible and
+the run ends with status `master_infeasible`. If the dual bound does not prove it,
+because of a badly scaled row or of a pricing bound that is too weak, Phase 2 tries
+without the artificial variables.
 
 ```@example cg
 data = VertigoDoc.small_gap()
@@ -258,9 +260,9 @@ any (`has_values`). `raw_status` says how column generation ended:
 | `raw_status` | Meaning |
 |:---|:---|
 | `optimal` | the master LP is solved over all columns: ``z_{MLP} = z_{DB}``, up to the rounding with an [integer objective](@ref "Integer objective") |
-| `master_infeasible` | no combination of columns satisfies the master constraints |
+| `master_infeasible` | no combination of columns satisfies the master constraints, proved by the dual bound of Phase 1 |
 | `subproblem_infeasible` | a subproblem has no solution |
-| `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight |
+| `iteration_limit` | `max_cg_iterations` reached; the bound is valid but not tight. Also when neither a solution nor the infeasibility of the master could be proved |
 | `time_limit` | the time limit reached; same |
 | `ip_pruned` | the bound reached the incumbent of the search tree |
 

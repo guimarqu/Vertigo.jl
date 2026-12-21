@@ -54,6 +54,9 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     # Nodes whose projection is integral but whose columns are not: no
     # branching rule applies, so they leave the tree with their bound.
     unbranchable_node_bounds::Dict{Int,Float64}
+    # Nodes with nothing left to branch on or to price, that their bound does
+    # not close: they leave the tree with it.
+    weak_node_bounds::Dict{Int,Float64}
     nodes_explored::Int
     root_lp_value::Union{Float64,Nothing}
     node_limit::Int
@@ -121,6 +124,7 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         TreeSearch.NodeIdCounter(),
         nothing, nothing,
         is_minimization(cg_ws) ? -Inf : Inf,
+        Dict{Int,Float64}(),
         Dict{Int,Float64}(),
         Dict{Int,Float64}(),
         0,
@@ -207,6 +211,8 @@ function TreeSearch.output(space::BranchCutPriceWorkspace)
         OPTIMAL
     elseif space.nodes_explored >= space.node_limit || _time_is_up(space)
         _stop_status(space)
+    elseif !isempty(space.weak_node_bounds)
+        WEAK_DUAL_BOUND
     elseif !isempty(space.unbranchable_node_bounds)
         BRANCHING_INCOMPLETE
     elseif isnothing(space.incumbent) && isempty(space.open_node_bounds)
@@ -232,9 +238,10 @@ function TreeSearch.transition!(
 end
 
 function _recompute_global_dual_bound!(space::BranchCutPriceWorkspace)
-    bounds = Iterators.flatten(
-        (values(space.open_node_bounds), values(space.unbranchable_node_bounds))
-    )
+    bounds = Iterators.flatten((
+        values(space.open_node_bounds), values(space.unbranchable_node_bounds),
+        values(space.weak_node_bounds)
+    ))
     if isempty(bounds)
         # No node left: the incumbent is proved optimal, or, without one,
         # the problem is proved infeasible.
@@ -265,7 +272,11 @@ function TreeSearch.branch!(space::BranchCutPriceWorkspace, node)
     )
     if result.status == all_integral
         master_sol = node.user_data.cg_output.master_lp_primal_sol
-        if !ColGen.is_master_integral(master_sol, space.ws)
+        if ColGen.is_master_integral(master_sol, space.ws)
+            # The master solution is an integer one, and the node would be
+            # pruned if its bound reached it.
+            space.weak_node_bounds[node.id] = node.dual_bound
+        else
             # The projection is integral but the columns are not: no
             # branching rule applies yet, and the node bound is not closed.
             space.unbranchable_node_bounds[node.id] = node.dual_bound
@@ -341,6 +352,9 @@ function TreeSearch.ts_search_status_message(s::BranchCutPriceWorkspace)
     end
     if s.nodes_explored >= s.node_limit
         return "Node limit reached."
+    end
+    if !isempty(s.weak_node_bounds)
+        return "Weak dual bound: nodes that it does not close remain."
     end
     if !isempty(s.unbranchable_node_bounds)
         return "Branching incomplete: unbranchable nodes remain."
