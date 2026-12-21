@@ -22,16 +22,7 @@ function create_branching_children(
     floor_val = floor(x_val)
     ceil_val = ceil(x_val)
 
-    # Build constraint terms for all existing columns
-    terms = MOI.ScalarAffineTerm{Float64}[]
-    for (col_var, rec) in columns(pool)
-        coeff = compute_branching_column_coefficient(
-            decomp, orig_var, column_sp_id(rec), rec.solution
-        )
-        if !iszero(coeff)
-            push!(terms, MOI.ScalarAffineTerm(coeff, col_var))
-        end
-    end
+    terms = build_branching_terms(decomp, pool, orig_var)
 
     # Left child: ≤ floor(x_val)
     id_left = MathOptState.next_id!(cut_tracker)

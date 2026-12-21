@@ -10,9 +10,10 @@ using Vertigo.Branching: SBProbeResult, SBCandidateResult,
     bp_ip_incumbent, bp_ip_primal_bound, run_sb_probe,
     MultiPhaseStrongBranching, CGProbePhase, select_branching_variable,
     BranchingResult, branching_ok,
-    DefaultBranchingContext
-using Vertigo.ColGen: max_cg_iterations
-using Vertigo.Reformulation: get_primal_solution
+    DefaultBranchingContext, LPProbePhase, probe_candidate
+using Vertigo.ColGen: max_cg_iterations, _insert_column!, PricingPrimalSolution,
+    solve_master_lp!
+using Vertigo.Reformulation: get_primal_solution, subproblem_variables, _SpSolution
 
 function test_sb_score_both_feasible()
     @testset "[sb_score] both children feasible" begin
@@ -235,6 +236,50 @@ function test_multi_phase_sb_selects_variable()
     end
 end
 
+# Two machines that take at most 2 of 3 tasks, with the columns {1, 2} and {3} for
+# machine 1, {1, 3} and {2} for machine 2. Covering each task once, with at most one
+# column per machine, leaves a single solution: 1/2 of each column. Every branch is
+# then infeasible in the restricted master, but not in the problem: {1, 2} and {3}
+# on different machines is a solution.
+function _space_with_missing_columns()
+    inst = GAPInstance(2, 3, [1.0 2 3; 4 5 6], ones(2, 3), [2.0, 2.0])
+    space = BranchCutPriceWorkspace(build_gap_decomp(inst), BranchCutPriceConfig())
+    for (k, tasks) in [(1, [1, 2]), (1, [3]), (2, [1, 3]), (2, [2])]
+        sp_id = PricingSubproblemId(k)
+        z = sort(collect(subproblem_variables(bp_decomp(space.ws), sp_id)); by=v -> v.value)
+        sol = _SpSolution(sp_id, 0.0, [(z[t], 1.0) for t in tasks])
+        _insert_column!(space.ws, Phase2(), PricingPrimalSolution(sp_id, sol))
+    end
+    return space
+end
+
+function test_multi_phase_sb_missing_columns()
+    @testset "[strong_branching] missing columns do not prove infeasibility" begin
+        space = _space_with_missing_columns()
+        solve_master_lp!(space.backend)
+        parent_lp = MOI.get(space.backend, MOI.ObjectiveValue())
+        # Half the cost of each column: (3 + 3 + 10 + 5) / 2.
+        @test parent_lp ≈ 10.5 atol=1e-6
+        primal = get_primal_solution(space.backend)
+        candidates = find_fractional_variables(space.ws, primal; tol=1e-6)
+        @test length(candidates) == 6
+
+        # The situation under test: both branches of every candidate are infeasible.
+        for candidate in candidates
+            result = probe_candidate(
+                DefaultBranchingContext(), LPProbePhase(), space, candidate, parent_lp
+            )
+            @test result.left.is_infeasible
+            @test result.right.is_infeasible
+        end
+
+        node = (; user_data=(; cg_output=(; master_lp_obj=parent_lp)))
+        strategy = MultiPhaseStrongBranching(phases=[LPProbePhase()])
+        result = select_branching_variable(strategy, space, node, primal)
+        @test result.status == branching_ok
+    end
+end
+
 # ────────────────────────────────────────────────────────────────
 # Entry point
 # ────────────────────────────────────────────────────────────────
@@ -250,4 +295,5 @@ function test_strong_branching()
     test_multi_phase_sb_e2e()
     test_multi_phase_sb_e2e_2_machines_5_tasks()
     test_multi_phase_sb_selects_variable()
+    test_multi_phase_sb_missing_columns()
 end

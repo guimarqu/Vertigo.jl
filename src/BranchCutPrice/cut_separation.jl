@@ -77,7 +77,7 @@ function _separate_and_add_cuts!(
     # Column generation can stop right after adding columns to the master. The
     # last solution then has no value for them, and reading it throws a
     # BoundsError. HiGHS still reports OPTIMAL, so always solve again.
-    MOI.optimize!(space.backend)
+    ColGen.solve_master_lp!(space.backend)
     primal_cache = get_primal_solution(space.backend)
     x = project_to_original(
         decomp, pool,

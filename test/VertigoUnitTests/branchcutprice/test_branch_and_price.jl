@@ -8,7 +8,7 @@ function test_branch_and_price()
         # The root LP is fractional. Stop CG immediately after pricing so
         # the master contains columns absent from the last LP solution.
         config = BranchCutPriceConfig(
-            colgen = ColGenConfig(max_cg_iterations = 1),
+            colgen = ColGenConfig(max_cg_iterations = 1, integer_objective = false),
             rmp_heuristic = false,
             node_limit = 1
         )
@@ -282,13 +282,42 @@ function test_branch_and_price()
         @test output.best_dual_bound ≈ 150.0 atol = 1e-10
     end
 
-    @testset "[branch_and_price] integral columns close the node" begin
+    # Issue #255: the columns are integral, but the pricing did not prove the
+    # value of the master, 160.
+    @testset "[branch_and_price] integral columns above the node bound keep it" begin
         space, root, (task_1, both, task_2) = unbranchable_root(150.0)
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(160.0))
         set_master_lp_values!(root, Dict(task_1 => 1.0, both => 0.0, task_2 => 1.0))
         children = TreeSearch.branch!(space, root)
+        output = TreeSearch.output(space)
         @test isempty(children)
-        @test !haskey(space.open_node_bounds, root.id)
+        @test output.status == Vertigo.WEAK_DUAL_BOUND
+        @test space.weak_node_bounds[root.id] ≈ 150.0 atol = 1e-10
         @test isempty(space.unbranchable_node_bounds)
+        @test output.best_dual_bound ≈ 150.0 atol = 1e-10
+
+        # An incumbent at the bound closes the node after all.
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(150.0))
+        Vertigo.BranchCutPrice._recompute_global_dual_bound!(space)
+        @test TreeSearch.output(space).status == Vertigo.OPTIMAL
+        @test isempty(space.weak_node_bounds)
+    end
+
+    # Issue #235: the tolerance is 1e-6 relative to the incumbent, 1000 here,
+    # but absolute when the bounds are rounded: any bound above 999 is 1000.
+    for (integer_objective, bound, pruned) in [
+        (false, 1000.0 - 9e-4, true), (false, 1000.0 - 2e-3, false),
+        (true, 999.0, false), (true, 999.0 + 2e-4, true),
+    ]
+        @testset "[branch_and_price] bound $bound, integer objective $integer_objective" begin
+            inst = GAPInstance(
+                2, 2, [1.0 2.0; 3.0 4.0], [1.0 1.0; 1.0 1.0], [2.0, 2.0]
+            )
+            space = BranchCutPriceWorkspace(build_gap_decomp(inst),
+                BranchCutPriceConfig(colgen = ColGenConfig(; integer_objective)))
+            Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(1000.0))
+            @test Vertigo.BranchCutPrice._should_prune(space, bound) == pruned
+        end
     end
 
     @testset "[branch_and_price] a fractional integer pure master variable leaves the node unbranchable" begin

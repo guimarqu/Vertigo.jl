@@ -29,8 +29,9 @@ end
     get_dual_solution(model) -> Dict{TaggedCI,Float64}
 
 Extract constraint dual values from a solved MOI model.
-Returns a sparse dictionary — entries with `abs(val) <= ZERO_TOL`
-are skipped. Duals are sign-normalized so that positive values
+Returns a sparse dictionary — zeros are skipped. Small duals are kept:
+one of 1e-8 counts on a row whose right-hand side is large.
+Duals are sign-normalized so that positive values
 always mean "tightening the constraint increases the objective"
 regardless of the optimization sense.
 
@@ -51,7 +52,7 @@ function get_dual_solution(model)
             dual_val = sense * MOI.get(
                 model, MOI.ConstraintDual(), ci
             )
-            if abs(dual_val) > ZERO_TOL
+            if !iszero(dual_val)
                 result[TaggedCI(ci)] = dual_val
             end
         end

@@ -121,7 +121,7 @@ function _register_variable_object!(
     reform_model, var_mapping::VariableMapping,
     original_model, var_name, var_infos_by_indexes
 )
-    indexes = sort(collect(keys(var_infos_by_indexes)))
+    indexes = _sort_indexes(collect(keys(var_infos_by_indexes)))
     vars = JuMP.Containers.container(
         (index...) -> begin
             var = JuMP.build_variable(
@@ -196,7 +196,7 @@ function _register_constraint_object!(
     original_model, constr_name, constr_by_indexes,
     var_mapping::VariableMapping
 )
-    indexes = sort(collect(constr_by_indexes))
+    indexes = _sort_indexes(collect(constr_by_indexes))
     constrs = JuMP.Containers.container(
         (index...) -> begin
             original_constr = get_scalar_object(
@@ -236,7 +236,7 @@ function _register_objective!(
     # set, would be copied as a `VariableIndex` objective, whose coefficients
     # column generation cannot modify.
     original_obj_func = JuMP.objective_function(model, JuMP.AffExpr)
-    original_obj_sense = JuMP.objective_sense(model)
+    original_obj_sense = _objective_sense(model)
     reform_obj_func = _replace_vars_in_func(
         original_obj_func, reform_model, var_mapping;
         preserve_constant=is_master

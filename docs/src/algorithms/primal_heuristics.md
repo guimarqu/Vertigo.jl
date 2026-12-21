@@ -143,7 +143,15 @@ allows 15 seconds after 100 seconds of search, so the heuristic follows the cost
 of the nodes. This limit is at least `rmp_min_time_limit` seconds, 1 by default, as
 a share of a few milliseconds would find nothing, and at most `rmp_time_limit` seconds, 60 by default.
 
-`rmp_time_ratio = Inf` always allows `rmp_time_limit` seconds. The artificial variables are
+`rmp_time_ratio = Inf` always allows `rmp_time_limit` seconds.
+
+Limits in seconds make two identical runs differ: the heuristic can find another
+incumbent, and the search then explores another tree. To compare settings, use
+`rmp_node_limit`, a number of branch-and-bound nodes per run. It replaces every
+limit in seconds above, `rmp_min_interval` included, and only the `time_limit` of
+the search still depends on the clock.
+
+The artificial variables are
 fixed to 0 during the run, so every solution found is made of columns.
 
 ## Settings
@@ -152,7 +160,7 @@ fixed to 0 during the run, so every solution found is made of columns.
 |:---|:---|
 | `initial_solution` | [Known solution](@ref) |
 | `primal_heuristic` | [Your heuristic](@ref) |
-| `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit` | [Restricted master IP heuristic](@ref) |
+| `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `rmp_node_limit` | [Restricted master IP heuristic](@ref) |
 | `tol` | improvement needed to replace the incumbent |
 
 All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).

@@ -48,6 +48,7 @@ is_better_dual_bound(lws::ColGenLoggerWorkspace, args...)             = is_bette
 colgen_phase_output_type(lws::ColGenLoggerWorkspace)                  = colgen_phase_output_type(lws.inner)
 has_artificial_vars_in_solution(lws::ColGenLoggerWorkspace, args...)   = has_artificial_vars_in_solution(lws.inner, args...)
 artificial_variables(lws::ColGenLoggerWorkspace)                      = artificial_variables(lws.inner)
+has_rounded_bounds(lws::ColGenLoggerWorkspace)                        = has_rounded_bounds(lws.inner)
 tightest_bound(lws::ColGenLoggerWorkspace, bound)                     = tightest_bound(lws.inner, bound)
 check_integer_objective(lws::ColGenLoggerWorkspace, solution)         = check_integer_objective(lws.inner, solution)
 new_phase_output(O, lws::ColGenLoggerWorkspace, args...)              = new_phase_output(O, lws.inner, args...)

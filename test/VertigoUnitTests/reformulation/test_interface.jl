@@ -87,3 +87,18 @@ function test_reformulation_projection_order()
         end
     end
 end
+
+function test_reformulation_id_order()
+    @testset "[reformulation] the order of subproblem ids is that of their values" begin
+        ids = Dict(PricingSubproblemId(i) => nothing for i in 1:20)
+        values = Dict(i => nothing for i in 1:20)
+        @test [id.value for id in keys(ids)] == collect(keys(values))
+    end
+
+    @testset "[reformulation] the hash of a row depends on its index and its kind" begin
+        row = TaggedCI(3, Vertigo.Reformulation.SAF_EQ)
+        @test hash(row) == hash(3, hash(0x00, zero(UInt)))
+        @test hash(row) != hash(TaggedCI(3, Vertigo.Reformulation.SAF_LEQ))
+        @test hash(row) != hash(TaggedCI(4, Vertigo.Reformulation.SAF_EQ))
+    end
+end

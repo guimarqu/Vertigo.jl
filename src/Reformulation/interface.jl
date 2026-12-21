@@ -31,6 +31,7 @@ function pure_master_variables end
 function pure_master_cost end
 function pure_master_bounds end
 function pure_master_is_integer end
+function integer_pure_master_variables end
 function pure_master_coupling_coefficients end
 
 # ── Master constraints and sense ──────────────────────────────────────────────
