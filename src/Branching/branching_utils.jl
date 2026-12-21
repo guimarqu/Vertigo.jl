@@ -2,7 +2,8 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-# Values of the integer original variables in the master LP solution. A
+# Values of the integer original variables in the master LP solution, those of
+# the subproblems first, then those of the master. A
 # continuous variable is never a branching candidate: both children could be
 # split again without end.
 function _integer_original_values(
@@ -13,10 +14,14 @@ function _integer_original_values(
     x_values = project_to_original(
         decomp, bp_pool(ws), v -> get(primal_values, v, 0.0)
     )
-    return filter(x_values) do (orig_var, _)
+    integer_values = filter(x_values) do (orig_var, _)
         sp_id, sp_var = mapped_subproblem_var(decomp, orig_var)
         subproblem_variable_is_integer(decomp, sp_id, sp_var)
     end
+    for (orig_var, y_var) in integer_pure_master_variables(decomp)
+        integer_values[orig_var] = get(primal_values, y_var, 0.0)
+    end
+    return integer_values
 end
 
 """

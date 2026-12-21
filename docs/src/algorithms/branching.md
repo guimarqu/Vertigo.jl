@@ -40,7 +40,8 @@ flowchart([ # hide
 
 The master solution is in columns; branching needs it in your variables.
 Each integer original variable gets ``\bar x`` from the columns that contain
-it. Only variables declared integer or binary in your JuMP model are
+it. A variable annotated `master()` has its value in the master solution.
+Only variables declared integer or binary in your JuMP model are
 candidates.
 
 ## Choose the variable
@@ -54,7 +55,8 @@ default is `Vertigo.Branching.MostFractionalBranching()` (not exported).
 ## Create the children
 
 One child adds ``x \le \lfloor \bar x \rfloor``, the other
-``x \ge \lceil \bar x \rceil``, as rows of the master on the columns. A
+``x \ge \lceil \bar x \rceil``, as rows of the master on the columns, or on
+the variable itself if it is a `master()` one. A
 column generated later, anywhere in the tree, gets its coefficient in the
 rows of the nodes it enters. Each child inherits its parent's bound.
 

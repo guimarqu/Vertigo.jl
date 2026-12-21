@@ -76,6 +76,36 @@ function test_find_fractional_all_integral()
     end
 end
 
+# Issue #230: w is integer and v continuous, both in the master.
+function test_find_fractional_pure_master()
+    @testset "[find_fractional_variables] an integer pure master variable" begin
+        model = Model()
+        @variable(model, x[k in 1:1], Bin)
+        @variable(model, 0 <= v <= 9)
+        @variable(model, 0 <= w <= 9, Int)
+        @constraint(model, cover, x[1] + v + w >= 1)
+        @objective(model, Min, x[1] + v + w)
+        decomp, mapping = @dantzig_wolfe model begin
+            x[k] => subproblem(k)
+            v => master()
+            w => master()
+            cover => master()
+        end
+        ws = ColGenWorkspace(decomp, ColGenConfig())
+        master_var(var) = Vertigo.Reformulation.mapped_pure_master_var(decomp, var)
+        primal = Dict(master_var(v) => 1.5, master_var(w) => 2.25)
+
+        candidate = only(find_fractional_variables(ws, primal; tol=1e-6))
+        @test candidate.orig_var == w
+        @test candidate.value ≈ 2.25 atol=1e-10
+        @test candidate.floor_val ≈ 2.0 atol=1e-10
+        @test candidate.ceil_val ≈ 3.0 atol=1e-10
+
+        terms = Vertigo.Branching.build_branching_terms(decomp, ws.pool, w)
+        @test terms == [MOI.ScalarAffineTerm(1.0, master_var(w))]
+    end
+end
+
 function test_find_fractional_with_known_values()
     @testset "[find_fractional_variables] known λ → known fractional x" begin
         ws, col_var_a, col_var_b = _build_branching_test_context()
@@ -225,6 +255,7 @@ end
 
 function test_branching_strategy()
     test_find_fractional_all_integral()
+    test_find_fractional_pure_master()
     test_find_fractional_with_known_values()
     test_find_fractional_integral_projection()
     test_continuous_variable_is_not_a_candidate()
