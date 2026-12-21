@@ -183,7 +183,8 @@ function TreeSearch.new_root(space::BranchCutPriceWorkspace)
         space.id_counter,
         empty_fwd,
         empty_bwd,
-        BPNodeData()
+        BPNodeData();
+        dual_bound = is_minimization(space.ws) ? -Inf : Inf
     )
     space.open_node_bounds[node.id] = node.dual_bound
     return node
