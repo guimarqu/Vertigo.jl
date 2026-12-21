@@ -7,7 +7,37 @@ abstract type AbstractSubproblemSolution end
 abstract type AbstractColumnPool end
 
 # ── M⁻¹ direction (z → x): hot path ──────────────────────────────────────────
+"""
+    original_cost(decomp, sp_id, sp_var) -> Float64
+
+Return the cost of subproblem variable `sp_var` in the objective of the original
+problem.
+
+Inputs:
+- `decomp`: the decomposition
+- `sp_id`: the `PricingSubproblemId` of the subproblem
+- `sp_var`: a `MOI.VariableIndex` of the subproblem model
+
+An unknown `sp_id`, or a `sp_var` not in that subproblem, raises a `KeyError`.
+"""
 function original_cost end
+"""
+    coupling_coefficients(decomp, sp_id, sp_var) -> AbstractVector{CouplingEntry}
+
+Return the coefficients of subproblem variable `sp_var` in the master rows, as
+entries with fields `constraint_id` (a `TaggedCI`) and `coefficient`, sorted by
+constraint. The vector is a view into the decomposition: do not modify it.
+
+Inputs:
+- `decomp`: the decomposition
+- `sp_id`: the `PricingSubproblemId` of the subproblem
+- `sp_var`: a `MOI.VariableIndex` of the subproblem model
+
+The entries of a setup variable include its coefficient 1 in the two convexity
+rows of its subproblem, which [`coupling_constraints`](@ref) does not list.
+A variable with no coefficient, or not in the subproblem, gives an empty
+vector. An unknown `sp_id` raises a `KeyError`.
+"""
 function coupling_coefficients end
 
 # ── M direction (x → z): for propagation ────────────────────────────────────
@@ -17,30 +47,155 @@ function mapped_pure_master_var end
 function original_variables end
 
 # ── Subproblem queries ────────────────────────────────────────────────────────
+"""
+    subproblem_ids(decomp) -> iterator of PricingSubproblemId
+
+Return the identifiers of the pricing subproblems of `decomp`, in no particular
+order.
+"""
 function subproblem_ids end
+"""
+    subproblem_variables(decomp, sp_id) -> Vector{MOI.VariableIndex}
+
+Return the variables of subproblem `sp_id`, as indices in its model, in the
+order in which they were added. Do not modify the vector: it is the one the
+decomposition holds.
+
+An unknown `sp_id` raises a `KeyError`.
+"""
 function subproblem_variables end
+"""
+    subproblem_variable_is_integer(decomp, sp_id, sp_var) -> Bool
+
+Return whether `sp_var` is an integer variable of subproblem `sp_id`. A variable
+that is not in the subproblem gives `false`.
+
+Inputs:
+- `decomp`: the decomposition
+- `sp_id`: the `PricingSubproblemId` of the subproblem
+- `sp_var`: a `MOI.VariableIndex` of the subproblem model
+
+An unknown `sp_id` raises a `KeyError`.
+"""
 function subproblem_variable_is_integer end
+"""
+    subproblem_fixed_cost(decomp, sp_id) -> Float64
+
+Return the fixed cost of subproblem `sp_id`: the cost every column of the
+subproblem pays on top of the cost of its variables. A subproblem with a setup
+variable has a fixed cost of 0: the cost of the setup variable takes its place.
+
+An unknown `sp_id` raises a `KeyError`.
+"""
 function subproblem_fixed_cost end
+"""
+    convexity_bounds(decomp, sp_id) -> Tuple{Float64,Float64}
+
+Return `(lb, ub)`, the right-hand sides of the convexity rows of subproblem
+`sp_id`: the bounds on the number of its columns in a master solution, weighted
+by their value.
+
+An unknown `sp_id` raises a `KeyError`.
+"""
 function convexity_bounds end
+"""
+    has_setup_variable(decomp, sp_id) -> Bool
+
+Return whether subproblem `sp_id` has an explicit setup variable: a subproblem
+variable whose value is the coefficient of a column in the convexity rows. A
+subproblem without one has the implicit setup variable `y_k = 1`.
+
+An unknown `sp_id` raises a `KeyError`.
+"""
 function has_setup_variable end
 function setup_variable end
 function nb_subproblem_multiplicity end
 
 # ── Pure master variable queries ──────────────────────────────────────────────
+"""
+    pure_master_variables(decomp) -> Vector{PureMasterVariableData}
+
+Return the pure master variables of `decomp`, the variables that belong to no
+subproblem, in no particular order. Pass an element to
+[`pure_master_cost`](@ref) and [`pure_master_bounds`](@ref); its field `id` is
+the `MOI.VariableIndex` of the variable in the master model.
+
+Do not modify the vector: it is the one the decomposition holds.
+"""
 function pure_master_variables end
+"""
+    pure_master_cost(decomp, y_var) -> Float64
+
+Return the cost of pure master variable `y_var` in the objective of the original
+problem.
+
+Inputs:
+- `decomp`: the decomposition
+- `y_var`: an element of [`pure_master_variables`](@ref), not a variable index
+"""
 function pure_master_cost end
+"""
+    pure_master_bounds(decomp, y_var) -> Tuple{Float64,Float64}
+
+Return `(lb, ub)`, the bounds of pure master variable `y_var`; a missing bound
+is `-Inf` or `Inf`.
+
+Inputs:
+- `decomp`: the decomposition
+- `y_var`: an element of [`pure_master_variables`](@ref), not a variable index
+"""
 function pure_master_bounds end
 function pure_master_is_integer end
 function integer_pure_master_variables end
 function pure_master_coupling_coefficients end
 
 # ── Master constraints and sense ──────────────────────────────────────────────
+"""
+    coupling_constraints(decomp) -> Vector{Tuple{TaggedCI,Float64}}
+
+Return the coupling constraints of the master, as `(constraint, rhs)` pairs in
+the order in which they were added. `constraint` is the `TaggedCI` of the row in
+the master model and `rhs` its right-hand side. The convexity rows are not
+listed.
+
+Do not modify the vector: it is the one the decomposition holds.
+"""
 function coupling_constraints end
+"""
+    is_minimization(decomp) -> Bool
+
+Return `true` if the objective of `decomp` is minimized, `false` if it is
+maximized.
+"""
 function is_minimization end
 
 # ── Subproblem solution interface ────────────────────────────────────────────
+"""
+    solution_value(sol, sp_var) -> Float64
+
+Return the value of subproblem variable `sp_var` in subproblem solution `sol`,
+0 when the solution does not hold it.
+
+Inputs:
+- `sol`: a subproblem solution
+- `sp_var`: a `MOI.VariableIndex` of the subproblem model
+"""
 function solution_value end
+"""
+    nonzero_entries(sol) -> Vector{Tuple{MOI.VariableIndex,Float64}}
+
+Return the `(sp_var, value)` pairs of the variables with a nonzero value in
+subproblem solution `sol`, sorted by variable index.
+
+Do not modify the vector: it is the one the solution holds.
+"""
 function nonzero_entries end
+"""
+    subproblem_id(sol) -> PricingSubproblemId
+
+Return the identifier of the subproblem that subproblem solution `sol` belongs
+to.
+"""
 function subproblem_id end
 function objective_value end
 

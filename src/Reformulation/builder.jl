@@ -47,6 +47,20 @@ function DWReformulationBuilder{X}(; minimize::Bool=true) where {X}
     )
 end
 
+"""
+    add_subproblem!(builder, sp_id, fixed_cost, conv_lb, conv_ub)
+
+Declare subproblem `sp_id`, before adding its variables.
+
+Inputs:
+- `sp_id`: a `PricingSubproblemId`
+- `fixed_cost`: the cost of every column of `sp_id`, added to that of its variables
+- `conv_lb`, `conv_ub`: the bounds on the number of columns of `sp_id` in a
+  master solution
+
+Declaring `sp_id` a second time discards the variables and the coupling
+coefficients added to it. See [Build a decomposition by hand](@ref).
+"""
 function add_subproblem!(
     b::DWReformulationBuilder{X},
     sp_id::PricingSubproblemId,
@@ -93,6 +107,22 @@ function add_sp_variable!(
     return nothing
 end
 
+"""
+    add_coupling_coefficient!(builder, sp_id, sp_var, cstr_id, coeff)
+
+Set the coefficient `coeff` of subproblem variable `sp_var` in the master
+constraint `cstr_id`.
+
+Inputs:
+- `sp_var`: a variable added to `sp_id` with [`add_sp_variable!`](@ref)
+- `cstr_id`: the `MOI.ConstraintIndex` of the constraint in the master model
+- `coeff`: a `Float64`
+
+[`build`](@ref) keeps the coefficients of the added variables only: one given
+for another variable, or for an undeclared subproblem, is dropped without an
+error. Throws an error if `cstr_id` is not a `ScalarAffineFunction` or
+`VariableIndex` in `EqualTo`, `LessThan` or `GreaterThan`.
+"""
 function add_coupling_coefficient!(
     b::DWReformulationBuilder, sp_id::PricingSubproblemId,
     sp_var::_VI, cstr_id, coeff::Float64
@@ -140,6 +170,17 @@ function add_setup_variable!(
     return nothing
 end
 
+"""
+    add_mapping!(builder, orig_var, sp_id, sp_var)
+
+Declare that subproblem variable `sp_var` of `sp_id` is the original variable
+`orig_var`, the key of type `X` of the builder that solutions in the original
+variables are given in.
+
+Each original variable maps to one subproblem variable, and each subproblem
+variable to one original variable; a second mapping of either fails an
+`@assert`. See [Build a decomposition by hand](@ref).
+"""
 function add_mapping!(
     b::DWReformulationBuilder{X}, orig_var::X,
     sp_id::PricingSubproblemId, sp_var::_VI
@@ -152,6 +193,21 @@ function add_mapping!(
     return nothing
 end
 
+"""
+    add_pure_master_variable!(builder, y_id, cost, lb, ub, is_integer)
+
+Declare `y_id`, a variable of the master model that belongs to no subproblem, as
+a pure master variable.
+
+Inputs:
+- `y_id`: its `MOI.VariableIndex` in the master model
+- `cost`: its cost in the original objective
+- `lb`, `ub`: its bounds
+- `is_integer`: whether branch-and-price must make it integral
+
+Declaring `y_id` a second time replaces its data and discards the coefficients
+added with [`add_pure_master_coupling!`](@ref).
+"""
 function add_pure_master_variable!(
     b::DWReformulationBuilder,
     y_id::_VI,
@@ -165,6 +221,16 @@ function add_pure_master_variable!(
     return nothing
 end
 
+"""
+    add_pure_master_coupling!(builder, y_id, cstr_id, coeff)
+
+Set the coefficient `coeff` of the pure master variable `y_id` in the master
+constraint `cstr_id`, an `MOI.ConstraintIndex`.
+
+Throws a `KeyError` if `y_id` was not declared with
+[`add_pure_master_variable!`](@ref), and an error if `cstr_id` is not of a
+type [`add_coupling_coefficient!`](@ref) accepts.
+"""
 function add_pure_master_coupling!(
     b::DWReformulationBuilder, y_id::_VI, cstr_id,
     coeff::Float64
@@ -189,6 +255,17 @@ function add_pure_master_mapping!(
     return nothing
 end
 
+"""
+    add_coupling_constraint!(builder, cstr_id, rhs)
+
+Declare the master constraint `cstr_id`, an `MOI.ConstraintIndex`, as a coupling
+constraint with right-hand side `rhs`. The convexity rows are not declared here:
+they are passed to [`set_models!`](@ref).
+
+Throws an error if `cstr_id` is not of a type
+[`add_coupling_coefficient!`](@ref) accepts. See
+[Build a decomposition by hand](@ref).
+"""
 function add_coupling_constraint!(
     b::DWReformulationBuilder, cstr_id, rhs::Float64
 )
@@ -196,12 +273,6 @@ function add_coupling_constraint!(
     return nothing
 end
 
-"""
-    build(builder) -> DWReformulation
-
-Compile the accumulated data into an immutable DWReformulation.
-Builds the CSR coupling coefficient structure in O(total entries).
-"""
 function _build_coupling_coefficients(
     variables::Vector{_VI},
     raw_entries::Vector{Tuple{_VI,TaggedCI,Float64}}
@@ -230,6 +301,15 @@ function _build_coupling_coefficients(
     return CouplingCoefficients(entries, offsets)
 end
 
+"""
+    build(builder) -> DWReformulation
+
+Return the decomposition declared in `builder`. It has no solver models yet:
+attach them with [`set_models!`](@ref).
+
+Throws an error if a subproblem has both a setup variable and a nonzero fixed
+cost. See [Build a decomposition by hand](@ref).
+"""
 function build(b::DWReformulationBuilder{X}) where {X}
     subproblems = Dict{PricingSubproblemId,SubproblemData}()
 

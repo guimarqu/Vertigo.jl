@@ -8,6 +8,19 @@
 # hooks to emit compact, tag-based terminal output.
 # ──────────────────────────────────────────────────────────────────────
 
+"""
+    ColGenLoggerWorkspace(ws::ColGenWorkspace; log_level=1, log_frequency=1)
+
+Wrap `ws` so that [`Vertigo.run_column_generation`](@ref) prints one line per
+iteration and the final status. [`Vertigo.run_col_gen`](@ref) uses it unless the
+config is `silent`.
+
+Inputs:
+- `ws`: the workspace to run
+- `log_level`: 0 prints nothing, 1 the bounds of each iteration, 2 also the time
+  spent in the master and in pricing
+- `log_frequency`: print every `log_frequency` iterations, and always the last
+"""
 mutable struct ColGenLoggerWorkspace
     inner::ColGenWorkspace
     cg_start_time::Float64
@@ -174,11 +187,6 @@ end
     run_column_generation(lws::ColGenLoggerWorkspace) -> ColGenOutput
 
 Run column generation with compact, tag-based terminal logging.
-
-# Examples
-```jldoctest
-julia> # (see test for a full example)
-```
 """
 function run_column_generation(lws::ColGenLoggerWorkspace)
     lws.cg_start_time = time()

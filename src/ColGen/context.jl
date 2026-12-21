@@ -410,9 +410,98 @@ const MasterLpPhase = Union{Phase0,Phase1,Phase2}   # the phases that solve the 
 const CGPhase = Union{SubgradientPhase,MasterLpPhase}
 
 struct ExactStage end
+
+"""
+    NoStabilization
+
+The duals of the master LP, used as they are to price. Column generation runs
+without stabilization when `smoothing_alpha` of [`ColGenConfig`](@ref) is 0.
+"""
 struct NoStabilization end
 
+"""
+    ColGenStatus
+
+How a column generation run ended, in the `status` field of a
+[`Vertigo.ColGenOutput`](@ref):
+
+- [`Vertigo.optimal`](@ref): the master LP is solved over all columns
+- [`Vertigo.master_infeasible`](@ref): the master LP has no solution
+- [`Vertigo.subproblem_infeasible`](@ref): a subproblem has no solution
+- [`Vertigo.master_unbounded`](@ref): the master LP is unbounded
+- [`Vertigo.weak_dual_bound`](@ref): no more columns, but the bound proves nothing
+- [`Vertigo.ip_pruned`](@ref): the bound reached the incumbent of the search
+- [`Vertigo.iteration_limit`](@ref): `max_cg_iterations` reached
+- [`Vertigo.time_limit`](@ref): the time limit reached
+
+The values are not exported: write `Vertigo.optimal`.
+"""
 @enum ColGenStatus optimal master_infeasible subproblem_infeasible iteration_limit ip_pruned time_limit master_unbounded weak_dual_bound
+
+"""
+    optimal
+
+A [`ColGenStatus`](@ref): the master LP is solved over all columns, its value is
+the dual bound. With an integer objective, up to the rounding of both.
+"""
+optimal
+
+"""
+    master_infeasible
+
+A [`ColGenStatus`](@ref): no combination of columns satisfies the master
+constraints. The dual bound of Phase 1 proves it.
+"""
+master_infeasible
+
+"""
+    subproblem_infeasible
+
+A [`ColGenStatus`](@ref): a subproblem that must be used at least once has no
+solution, so the model has none.
+"""
+subproblem_infeasible
+
+"""
+    iteration_limit
+
+A [`ColGenStatus`](@ref): `max_cg_iterations` reached before convergence. The
+dual bound is valid but may be weak.
+"""
+iteration_limit
+
+"""
+    ip_pruned
+
+A [`ColGenStatus`](@ref): the dual bound reached the value of the incumbent
+integer solution, so the node cannot improve on it.
+"""
+ip_pruned
+
+"""
+    time_limit
+
+A [`ColGenStatus`](@ref): the time limit reached before convergence. The dual
+bound is valid but may be weak.
+"""
+time_limit
+
+"""
+    master_unbounded
+
+A [`ColGenStatus`](@ref): the master LP is unbounded, with no artificial
+variable left. The model is unbounded or infeasible.
+"""
+master_unbounded
+
+"""
+    weak_dual_bound
+
+A [`ColGenStatus`](@ref): pricing found no more columns, but the dual bound is
+too far from the master LP value to prove it, or to prove the master
+infeasible. Check the bound your pricing function returns.
+"""
+weak_dual_bound
 
 # Only the first run uses the subgradient: the next ones (cut rounds, nodes,
 # probes) start from the columns and the basis of the master LP.
@@ -889,6 +978,21 @@ end
 # COLGEN OUTPUT
 # ────────────────────────────────────────────────────────────────────────────────────────
 
+"""
+    ColGenOutput
+
+The result of [`Vertigo.run_col_gen`](@ref) and
+[`Vertigo.run_column_generation`](@ref).
+
+Fields:
+- `status`: how the run ended, a [`Vertigo.ColGenStatus`](@ref)
+- `master_lp_obj`: the value of the last master LP, or `nothing` if the run
+  ended without one
+- `incumbent_dual_bound`: the best dual bound, or `nothing` if none was proved
+- `ip_incumbent`: the best integer solution met on the way, or `nothing`
+- `master_lp_primal_sol`: the solution of the last master LP, or `nothing`
+- `is_minimization`: the sense of the objective
+"""
 struct ColGenOutput
     status::ColGenStatus
     master_lp_obj::Union{Nothing,Float64}

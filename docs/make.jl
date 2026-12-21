@@ -52,6 +52,7 @@ makedocs(;
             "algorithms/branching.md",
             "algorithms/primal_heuristics.md",
         ],
+        "API reference" => "api.md",
         "Developer manual" => [
             "developers/concepts.md",
             "developers/recipes.md",
