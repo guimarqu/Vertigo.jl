@@ -17,6 +17,16 @@ University of Bologna:
 GAPLIB serves each instance as a small JSON document with the schema
 `{name, numcli, numserv, cost::m×n, req::m×n, cap::m}`.
 
+The optima in `instances_metadata.json` come from the `opt` column of
+GAPLIB, except for eight instances where that column is wrong. Do not
+copy these again from GAPLIB:
+
+- `e05200`, `e10400`, `e15900`, `e20400`, `e201600`, `e30900` and
+  `e401600` use the optima proved by Posta, Ferland and Michelon, *An
+  Exact Method with Variable Fixing for Solving the Generalized
+  Assignment Problem*, CIRRELT-2011-17, table 3.
+- `arica` uses 5013, proved by HiGHS with a zero gap (GAPLIB: 5011).
+
 ## Layout
 
 | Path                         | Description                                  |
@@ -85,7 +95,7 @@ Seven instances under `instances/`:
 | `gap1_4`      | 15×5 | 251     |
 | `beas_15_5_0` | 15×5 | 223     |
 | `gap2_0`      | 20×5 | 277     |
-| `arica`       | 40×5 | 5011    |
+| `arica`       | 40×5 | 5013    |
 
 To extend the smoke set, drop another `<name>.json` into `instances/`
 (and add an entry in `instances_metadata.json` if its optimum is
