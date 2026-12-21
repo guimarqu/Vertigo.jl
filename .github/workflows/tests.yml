@@ -30,3 +30,25 @@ jobs:
       - uses: julia-actions/julia-runtest@v1
         with:
           coverage: false
+  # Runs the tests with the lowest versions that [compat] allows.
+  downgrade:
+    name: Julia 1.11, lowest compatible versions
+    permissions:
+      actions: write
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.11'
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-downgrade-compat@v2
+        with:
+          mode: alldeps
+      - uses: julia-actions/julia-buildpkg@v1
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: false
+          allow_reresolve: false
+          force_latest_compatible_version: false
