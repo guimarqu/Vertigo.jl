@@ -4,13 +4,12 @@ CurrentModule = Vertigo
 
 # Installation
 
-Vertigo is not registered. Add it from its repository, with JuMP and a
-solver for the master LP and the pricing problems. The examples of this site use
-HiGHS, which is open source:
+Add Vertigo, with JuMP and a solver for the master LP and the pricing
+problems. The examples of this site use HiGHS, which is open source:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/guimarqu/Vertigo.jl")
+Pkg.add("Vertigo")
 Pkg.add(["JuMP", "HiGHS"])
 ```
 
