@@ -45,18 +45,18 @@ optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
 set_optimizer(model, optimizer)
 optimize!(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">    NODE   DEPTH   STATUS       BEST DB      INCUMBENT    GAP (%)   CUTS   TIME (s)
   ------   -----   -------   -----------   -----------   --------   ----   --------
-       1       0   BRANCH   1.36000e+03           N/A        N/A      0       7.70
-       2       1   BRANCH   1.36000e+03           N/A        N/A      0       8.25
-       4       2   BRANCH   1.36000e+03           N/A        N/A      0       8.67
-       6       3   BRANCH   1.36000e+03           N/A        N/A      0       8.80
-       8       4   FEASBL   1.36000e+03   1.36000e+03      0.00%      0       8.90
-       9       4   CUTOFF   1.36000e+03   1.36000e+03      0.00%      0       9.03
-       7       3   CUTOFF   1.36000e+03   1.36000e+03      0.00%      0       9.16
-       5       2   CUTOFF   1.36000e+03   1.36000e+03      0.00%      0       9.68
-       3       1   CUTOFF   1.36000e+03   1.36000e+03      0.00%      0       9.73
+       1       0   BRANCH   1.36000e+03           N/A        N/A      0      10.09
+       2       1   BRANCH   1.36000e+03           N/A        N/A      0      10.55
+       4       2   BRANCH   1.36000e+03           N/A        N/A      0      10.94
+       6       3   BRANCH   1.36000e+03   1.36100e+03      0.07%      0      11.18
+       8       4   FEASBL   1.36000e+03   1.36000e+03      0.00%      0      11.31
+       9       4   CUTOFF   1.36000e+03   1.36000e+03      0.00%      0      11.49
+       7       3   CUTOFF   1.36000e+03   1.36000e+03      0.00%      0      11.62
+       5       2   CUTOFF   1.36000e+03   1.36000e+03      0.00%      0      11.66
+       3       1   CUTOFF   1.36000e+03   1.36000e+03      0.00%      0      11.69
 
 [STATUS] :: Optimal solution found.
-[RESULT] :: Incumbent: 1.360e+03 | Dual: 1.360e+03 | Gap:    0.00% | Nodes: 9 | Cuts: 0 | Time: 9.7s</code></pre><p>Each node runs column generation with the columns of the nodes before it, then, if it cannot be closed, tries to build an integer solution from its columns and branches on a fractional variable <code>x[k, t]</code>. The number of nodes varies from one run to the next.</p><p>The result:</p><pre><code class="language-julia hljs">solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
+[RESULT] :: Incumbent: 1.360e+03 | Dual: 1.360e+03 | Gap:    0.00% | Nodes: 9 | Cuts: 0 | Time: 11.7s</code></pre><p>Each node runs column generation with the columns of the nodes before it, then, if it cannot be closed, tries to build an integer solution from its columns and branches on a fractional variable <code>x[k, t]</code>. The number of nodes varies from one run to the next.</p><p>The result:</p><pre><code class="language-julia hljs">solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
 ├ solver_name          : Vertigo
 ├ Termination
 │ ├ termination_status : OPTIMAL
@@ -71,14 +71,14 @@ optimize!(model)</code></pre><pre class="documenter-example-output"><code class=
   └ node_count         : 9</code></pre><p><code>OPTIMAL</code>: an integer solution of value 1360 exists, and the bound proves that none is better. <code>node_count</code> is the number of nodes evaluated.</p><h2 id="Reading-the-assignment"><a class="docs-heading-anchor" href="#Reading-the-assignment">Reading the assignment</a><a id="Reading-the-assignment-1"></a><a class="docs-heading-anchor-permalink" href="#Reading-the-assignment" title="Permalink"></a></h2><p><code>value</code> works as with any solver. The number of tasks of each machine:</p><pre><code class="language-julia hljs">x = model[:x]
 [round(Int, sum(value.(x[k, :]))) for k in axes(x, 1)]</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">10-element Vector{Int64}:
  13
- 12
+  9
  12
   9
   6
  12
   9
- 10
- 10
+ 12
+ 11
   7</code></pre><p>The model is solved as it was when decomposed: after a change, decompose it again.</p><h2 id="Stopping-early"><a class="docs-heading-anchor" href="#Stopping-early">Stopping early</a><a id="Stopping-early-1"></a><a class="docs-heading-anchor-permalink" href="#Stopping-early" title="Permalink"></a></h2><p>On a hard instance you may want an answer within limits. With a node limit, the search stops with status <code>NODE_LIMIT</code>, the best solution found (if any) and a valid bound, unless it proves the optimum before. The heuristic that builds integer solutions from the columns is turned off here, to show the search without it:</p><pre><code class="language-julia hljs">config = BranchCutPriceConfig(node_limit = 2, rmp_heuristic = false)
 model, decomposition = decompose(data)
 optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
