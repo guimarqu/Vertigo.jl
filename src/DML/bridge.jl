@@ -355,15 +355,8 @@ function _get_optimizer(model::JuMP.Model)
 end
 
 # MOI cannot list the raw parameters given to a solver: each solver needs its
-# own method.
+# own method. The one for HiGHS is in ext/VertigoHiGHSExt.jl.
 _solver_parameters(_optimizer) = Pair{MOI.AbstractOptimizerAttribute,Any}[]
-
-function _solver_parameters(optimizer::HiGHS.Optimizer)
-    return Pair{MOI.AbstractOptimizerAttribute,Any}[
-        MOI.RawOptimizerAttribute(name) => value
-        for (name, value) in optimizer.options
-    ]
-end
 
 # The solver under the layers JuMP adds: bridges, and a second cache when the
 # solver does not support incremental changes. An empty cache gives `nothing`.

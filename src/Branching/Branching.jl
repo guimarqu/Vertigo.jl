@@ -7,7 +7,6 @@ module Branching
 using MathOptInterface
 const MOI = MathOptInterface
 
-import HiGHS
 using Printf
 
 using ..Reformulation
