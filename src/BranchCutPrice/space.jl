@@ -81,6 +81,7 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     dot_file::Union{Nothing,String}
     primal_heuristic::Union{Nothing,Function}
     has_run::Bool
+    unbounded::Bool  # a node has an unbounded master LP
 end
 
 """
@@ -150,6 +151,7 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         config.strategy,
         config.dot_file,
         config.primal_heuristic,
+        false,
         false
     )
     if !isnothing(config.initial_solution)
@@ -193,7 +195,8 @@ end
 _time_is_up(space::BranchCutPriceWorkspace) = time() >= space.deadline
 
 function TreeSearch.stop(space::BranchCutPriceWorkspace, _)
-    return space.nodes_explored >= space.node_limit || _time_is_up(space)
+    return space.unbounded ||
+        space.nodes_explored >= space.node_limit || _time_is_up(space)
 end
 
 function _is_proved_optimal(space::BranchCutPriceWorkspace)
@@ -208,7 +211,9 @@ function _stop_status(space::BranchCutPriceWorkspace)
 end
 
 function TreeSearch.output(space::BranchCutPriceWorkspace)
-    status = if _is_proved_optimal(space)
+    status = if space.unbounded
+        UNBOUNDED
+    elseif _is_proved_optimal(space)
         OPTIMAL
     elseif space.nodes_explored >= space.node_limit || _time_is_up(space)
         _stop_status(space)

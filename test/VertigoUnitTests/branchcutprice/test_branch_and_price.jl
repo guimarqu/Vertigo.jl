@@ -473,3 +473,15 @@ function test_branch_and_price()
         @test get(coeffs, col_var, 0.0) ≈ 1.0 atol = 1e-10
     end
 end
+
+function test_dot_unbounded_node()
+    BCP = Vertigo.BranchCutPrice
+    @testset "[dot_logger] a node with an unbounded master is shown unbounded" begin
+        cg_output = Vertigo.ColGen.ColGenOutput(
+            Vertigo.ColGen.master_unbounded, nothing, nothing, nothing, nothing, true
+        )
+        dot_status = BCP._derive_dot_status(TreeSearch.CUTOFF, cg_output)
+        @test dot_status == BCP.DotUnbounded
+        @test BCP._dot_status_text(dot_status) == "unbounded"
+    end
+end

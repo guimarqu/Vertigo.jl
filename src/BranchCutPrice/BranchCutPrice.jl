@@ -31,7 +31,7 @@ include("external_solution.jl")
 include("dot_logger.jl")
 
 export BPEvaluator, BPOutput
-export BPStatus, OPTIMAL, INFEASIBLE, NODE_LIMIT, TIME_LIMIT,
+export BPStatus, OPTIMAL, INFEASIBLE, NODE_LIMIT, TIME_LIMIT, UNBOUNDED,
     BRANCHING_INCOMPLETE, WEAK_DUAL_BOUND, SEARCH_INCOMPLETE
 export BranchCutPriceConfig, BranchCutPriceWorkspace
 export run_branch_and_price

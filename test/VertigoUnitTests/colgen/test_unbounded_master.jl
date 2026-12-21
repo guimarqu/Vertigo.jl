@@ -2,9 +2,11 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.ColGen: ExactStage, ColGenPhaseIterator, ColGenPhaseOutput,
-    UnboundedProblemError, new_phase_output, next_phase, run_colgen_iteration!,
-    setup_stabilization!, stop_colgen_phase
+using Vertigo.ColGen: ExactStage, ColGenOutput, ColGenPhaseIterator,
+    ColGenPhaseOutput, MasterIpPrimalSol, master_unbounded,
+    moi_termination_status, new_output, new_phase_output, next_phase,
+    run_colgen_iteration!, setup_stabilization!, stop_colgen_phase
+using Vertigo.BranchCutPrice: BPOutput, UNBOUNDED
 
 # An iteration of Phase 0 on the master of `build_phase_test_context`, where λ₁
 # earns 30000. One more unit of λ₁ needs an artificial variable on c1 and one
@@ -40,8 +42,39 @@ function test_unbounded_master()
         @test !phase_output.colgen_converged
         @test next_phase(ColGenPhaseIterator(0), Phase0(), phase_output) isa Phase1
     end
-    @testset "[unbounded_master] an unbounded master in Phase 2 throws" begin
+    @testset "[unbounded_master] an unbounded master in Phase 0 proves nothing" begin
         ws, output = _unbounded_phase0_iteration()
-        @test_throws UnboundedProblemError _phase_output(ws, Phase2(), output)
+        phase_output = _phase_output(ws, Phase0(), output)
+        @test !phase_output.master_unbounded
+    end
+    @testset "[unbounded_master] an unbounded master in Phase 2 ends column generation" begin
+        ws, output = _unbounded_phase0_iteration()
+        phase_output = _phase_output(ws, Phase2(), output)
+        @test phase_output.master_unbounded
+        @test !phase_output.has_artificial_vars
+        @test isnothing(next_phase(ColGenPhaseIterator(0), Phase2(), phase_output))
+        colgen_output = new_output(ColGenOutput, ws, phase_output)
+        @test colgen_output.status == master_unbounded
+        @test isnothing(colgen_output.master_lp_obj)
+    end
+    test_unbounded_termination_status()
+end
+
+# A feasible integer solution of value 5, as both algorithms report it.
+_integer_solution() = MasterIpPrimalSol(5.0, Tuple{MOI.VariableIndex,Int}[])
+
+function test_unbounded_termination_status()
+    for (name, solution, expected) in [
+        ("without", nothing, MOI.INFEASIBLE_OR_UNBOUNDED),
+        ("with", _integer_solution(), MOI.DUAL_INFEASIBLE),
+    ]
+        @testset "[unbounded_master] column generation, $name an integer solution" begin
+            output = ColGenOutput(master_unbounded, nothing, nothing, solution, nothing, true)
+            @test moi_termination_status(output) == expected
+        end
+        @testset "[unbounded_master] branch-and-price, $name an integer solution" begin
+            output = BPOutput(UNBOUNDED, solution, -Inf, 1, nothing)
+            @test moi_termination_status(output) == expected
+        end
     end
 end

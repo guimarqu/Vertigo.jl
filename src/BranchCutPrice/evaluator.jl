@@ -225,6 +225,15 @@ function TreeSearch.evaluate!(
         space.branching_strategy, space, node, cg_output
     )
 
+    # The LP relaxation of the node is in the one of the root: the root is
+    # unbounded too, and no other node can prove more.
+    if cg_output.status == ColGen.master_unbounded
+        delete!(space.open_node_bounds, node.id)
+        space.unbounded = true
+        space.best_dual_bound = is_minimization(space.ws) ? -Inf : Inf
+        return TreeSearch.CUTOFF
+    end
+
     # Infeasible node
     if cg_output.status == ColGen.master_infeasible ||
        cg_output.status == ColGen.subproblem_infeasible ||
