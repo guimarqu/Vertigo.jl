@@ -2,42 +2,43 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.Branching: solve_master_lp_only!, bp_master_model,
+using Vertigo.Branching: _run_one_lp_direction, bp_master_model,
     probe_candidate, LPProbePhase, DefaultBranchingContext,
     bp_branching_constraints
+using Vertigo.ColGen: solve_master_lp!
 
 function test_lp_probe_feasible()
-    @testset "[solve_master_lp_only!] returns LP objective" begin
-        inst = random_gap_instance(2, 5; seed=10)
-        ws = build_gap_context(inst)
-        run_column_generation(ws)
-        backend = bp_master_model(ws)
-        obj, is_inf = solve_master_lp_only!(backend)
-        @test !is_inf
-        @test !isnothing(obj)
-        @test obj isa Float64
+    @testset "[_run_one_lp_direction] returns LP objective" begin
+        space = _space_with_missing_columns()
+        solve_master_lp!(space.backend)
+        primal = get_primal_solution(space.backend)
+        candidate = first(find_fractional_variables(space.ws, primal; tol=1e-6))
+
+        # The variable is binary, so this bound leaves the LP unchanged.
+        result = _run_one_lp_direction(space, candidate, MOI.LessThan(1.0))
+
+        @test !result.is_infeasible
+        # Half the cost of each column: (3 + 3 + 10 + 5) / 2.
+        @test result.lp_obj ≈ 10.5 atol=1e-6
+        @test result.dual_bound ≈ 10.5 atol=1e-6
+        @test isempty(bp_branching_constraints(space.ws))
     end
 end
 
 function test_lp_probe_infeasible()
-    @testset "[solve_master_lp_only!] detects infeasible LP" begin
-        inst = random_gap_instance(2, 5; seed=10)
-        ws = build_gap_context(inst)
-        run_column_generation(ws)
-        backend = bp_master_model(ws)
+    @testset "[_run_one_lp_direction] detects infeasible LP" begin
+        space = _space_with_missing_columns()
+        solve_master_lp!(space.backend)
+        primal = get_primal_solution(space.backend)
+        candidate = first(find_fractional_variables(space.ws, primal; tol=1e-6))
 
-        # Add contradictory constraints to make the LP infeasible
-        x = MOI.get(backend, MOI.ListOfVariableIndices())
-        f = MOI.ScalarAffineFunction(
-            [MOI.ScalarAffineTerm(1.0, xi) for xi in x],
-            0.0
-        )
-        MOI.add_constraint(backend, f, MOI.GreaterThan(1e8))
-        MOI.add_constraint(backend, f, MOI.LessThan(-1e8))
+        # The only LP solution has the variable at 1/2.
+        result = _run_one_lp_direction(space, candidate, MOI.LessThan(0.0))
 
-        obj, is_inf = solve_master_lp_only!(backend)
-        @test is_inf
-        @test isnothing(obj)
+        @test result.is_infeasible
+        @test isnothing(result.lp_obj)
+        @test isnothing(result.dual_bound)
+        @test isempty(bp_branching_constraints(space.ws))
     end
 end
 
@@ -49,7 +50,8 @@ function test_lp_probe_candidate_both_directions()
         )
         run_column_generation(space.ws)
         backend = bp_master_model(space.ws)
-        parent_lp, _ = solve_master_lp_only!(backend)
+        solve_master_lp!(backend)
+        parent_lp = MOI.get(backend, MOI.ObjectiveValue())
         primal = get_primal_solution(backend)
         candidate = first(find_fractional_variables(space.ws, primal; tol=1e-6))
 

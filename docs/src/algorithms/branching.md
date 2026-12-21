@@ -40,7 +40,8 @@ flowchart([ # hide
 
 The master solution is in columns; branching needs it in your variables.
 Each integer original variable gets ``\bar x`` from the columns that contain
-it. Only variables declared integer or binary in your JuMP model are
+it. A variable annotated `master()` has its value in the master solution.
+Only variables declared integer or binary in your JuMP model are
 candidates.
 
 ## Choose the variable
@@ -54,7 +55,8 @@ default is `Vertigo.Branching.MostFractionalBranching()` (not exported).
 ## Create the children
 
 One child adds ``x \le \lfloor \bar x \rfloor``, the other
-``x \ge \lceil \bar x \rceil``, as rows of the master on the columns. A
+``x \ge \lceil \bar x \rceil``, as rows of the master on the columns, or on
+the variable itself if it is a `master()` one. A
 column generated later, anywhere in the tree, gets its coefficient in the
 rows of the nodes it enters. Each child inherits its parent's bound.
 
@@ -62,8 +64,11 @@ rows of the nodes it enters. Each child inherits its parent's bound.
 
 If every integer original variable is integral, there are two cases:
 
-- the columns are integral too: the master solution is an integer solution,
-  and the node is closed as feasible
+- the columns are integral too: the master solution is an integer solution. If
+  it reaches the bound of the node, the node is closed as feasible. With exact
+  pricing, it does. A pricing function that returns a bound weaker than its
+  solution does not prove that no column is missing: the node keeps its
+  bound, and the run can end with status `WEAK_DUAL_BOUND`
 - the columns are fractional although the projection is integral: this
   happens with [identical](../generated/03_identical_machines.md) blocks, whose columns can mix
   while their sum stays integral. Vertigo cannot branch there; the node
@@ -104,17 +109,18 @@ nothing # hide
 
 ## Strong branching
 
-!!! warning "Strong branching fails with HiGHS 1.29"
-    Vertigo also ships a strong branching strategy, which probes several
-    candidate variables (first by solving the master LP of each child, then
-    by a few column generation iterations) and keeps the one that raises the
-    bounds most, learning pseudocosts as it goes. With HiGHS.jl 1.29 it
-    stops at the first probe with the error *"Column … is missing a value
-    for `MOI.VariableBasisStatus`"*. It is not executed on this site.
+Vertigo also ships a strong branching strategy, which probes several candidate
+variables (first by solving the master LP of each child, then by a few column
+generation iterations) and keeps the one that raises the bounds most, learning
+pseudocosts as it goes. On the model of the example above:
 
-The configuration, not executed here:
-
-```julia
+```@example branching
+model = VertigoDoc.gap_model(data)
+decomposition, _ = @dantzig_wolfe model begin
+    x[k, _] => subproblem(k)
+    assign[_] => master()
+    knapsack[k] => subproblem(k)
+end
 strong = Vertigo.Branching.MultiPhaseStrongBranching(;
     max_candidates = 20,          # candidates kept, by pseudocost estimate
     phases = [
@@ -123,7 +129,10 @@ strong = Vertigo.Branching.MultiPhaseStrongBranching(;
     ],
     reliability_threshold = 8,    # probes before a pseudocost is trusted
 )
-config = BranchCutPriceConfig(branching_strategy = strong)
+config = BranchCutPriceConfig(branching_strategy = strong, node_limit = 3)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+solution_summary(model)
 ```
 
 ## Settings

@@ -374,6 +374,28 @@ function _add_test_branching_row!(ws)
     return ci
 end
 
+function test_setup_reformulation_phase0_cut()
+    @testset "[setup_reformulation] phase 0 gives a cut an artificial variable" begin
+        ws, _ = build_phase_test_context()
+        model = master_model(ws.decomp)
+        # A cut on a variable that no column of the pool covers: 0 >= 1.
+        ci = MOI.add_constraint(
+            model,
+            MOI.ScalarAffineFunction(MOI.ScalarAffineTerm{Float64}[], 0.0),
+            MOI.GreaterThan(1.0)
+        )
+        push!(ws.robust_cuts,
+            Vertigo.ColGen.ActiveRobustCut(TaggedCI(ci), Dict{Int,Float64}())
+        )
+
+        Vertigo.ColGen.setup_reformulation!(ws, Phase0())
+
+        @test haskey(ws.geq_art_vars, TaggedCI(ci))
+        MOI.optimize!(model)
+        @test MOI.get(model, MOI.TerminationStatus()) == MOI.OPTIMAL
+    end
+end
+
 function test_setup_reformulation_phase0_keeps_artificial_vars()
     setup! = Vertigo.ColGen.setup_reformulation!
     # The master has 4 artificial variables: 2 for c1, one for each of c2, c3.
@@ -444,7 +466,27 @@ end
 # Entry point
 # ──────────────────────────────────────────────────────────────────
 
+function test_setup_reformulation_phase0_fixed_binary()
+    @testset "[setup_reformulation] phase 0 relaxes a fixed binary variable" begin
+        ws, _ = build_phase_test_context()
+        model = master_model(ws.decomp)
+        # A binary master variable that `fix` set to 1.
+        w = MOI.add_variable(model)
+        MOI.add_constraint(model, w, MOI.ZeroOne())
+        MOI.add_constraint(model, w, MOI.EqualTo(1.0))
+
+        Vertigo.ColGen.setup_reformulation!(ws, Phase0())
+
+        zero_one = MOI.ConstraintIndex{MOI.VariableIndex,MOI.ZeroOne}(w.value)
+        @test !MOI.is_valid(model, zero_one)
+        lb, ub = MOI.Utilities.get_bounds(model, Float64, w)
+        @test lb ≈ 1.0 atol=1e-10
+        @test ub ≈ 1.0 atol=1e-10
+    end
+end
+
 function test_setup_reformulation()
+    test_setup_reformulation_phase0_fixed_binary()
     test_setup_reformulation_phase0_relaxes_integrality()
     test_setup_reformulation_phase0_relaxes_branching_constraint()
     test_setup_reformulation_phase0_simplex_strategy()
@@ -454,4 +496,5 @@ function test_setup_reformulation()
     test_teardown_reformulation_phase1_restores_new_column_cost()
     test_setup_reformulation_phase2_removes_art_vars()
     test_setup_reformulation_full_sequence()
+    test_setup_reformulation_phase0_cut()
 end

@@ -206,6 +206,7 @@ function ColGenWorkspace(
     config::ColGenConfig
 )
     _claim_for_workspace!(decomp)
+    foreach(_choose_exact_pricing!, values(sp_models(decomp)))
     return ColGenWorkspace(
         decomp, pool,
         eq_art_vars, leq_art_vars, geq_art_vars,
@@ -341,6 +342,10 @@ function deduce_integer_objective!(ws::ColGenWorkspace, config::ColGenConfig)
     return
 end
 
+# Whether every integer solution has an integer objective value: the bounds are
+# then rounded.
+has_rounded_bounds(ws::ColGenWorkspace) = ws.integer_objective
+
 """
     tightest_bound(ws, bound) -> Float64
 
@@ -396,6 +401,10 @@ end
 
 struct Phase1 end   # Minimise sum of artificial variables (feasibility)
 struct Phase2 end   # Optimise original objective, no artificial variables
+
+phase_id(::Phase0) = 0
+phase_id(::Phase1) = 1
+phase_id(::Phase2) = 2
 
 const MasterLpPhase = Union{Phase0,Phase1,Phase2}   # the phases that solve the master LP
 const CGPhase = Union{SubgradientPhase,MasterLpPhase}
@@ -465,6 +474,9 @@ function _rows_with_artificial_vars(ws::ColGenWorkspace, phase::Phase0)
     end
     for bc in ws.branching_constraints
         push!(rows, (bc.constraint_index, cost))
+    end
+    for cut in ws.robust_cuts
+        push!(rows, (cut.constraint_index, cost))
     end
     for (_sp_id, row) in convexity_ub_pairs(ws.decomp)
         push!(rows, (row, convexity_cost))
@@ -555,12 +567,15 @@ function setup_reformulation!(ws::ColGenWorkspace, phase::Phase0)
     for ci in binary_constraints
         var_idx = MOI.get(model, MOI.ConstraintFunction(), ci)
         MOI.delete(model, ci)
+        # A fixed variable accepts no other bound.
+        eq_ci = MOI.ConstraintIndex{MOI.VariableIndex,MOI.EqualTo{Float64}}(var_idx.value)
+        is_fixed = MOI.is_valid(model, eq_ci)
         ub_ci = MOI.ConstraintIndex{MOI.VariableIndex,MOI.LessThan{Float64}}(var_idx.value)
-        if !MOI.is_valid(model, ub_ci)
+        if !is_fixed && !MOI.is_valid(model, ub_ci)
             MOI.add_constraint(model, var_idx, MOI.LessThan(1.0))
         end
         lb_ci = MOI.ConstraintIndex{MOI.VariableIndex,MOI.GreaterThan{Float64}}(var_idx.value)
-        if !MOI.is_valid(model, lb_ci)
+        if !is_fixed && !MOI.is_valid(model, lb_ci)
             MOI.add_constraint(model, var_idx, MOI.GreaterThan(0.0))
         end
     end
@@ -655,7 +670,9 @@ function _do_bounds_meet(
         return true
     end
     primal_sol = output.master_lp_primal_sol
-    if !ws.integer_objective || isnothing(primal_sol) || isnothing(dual_bound)
+    # No master LP value: the iteration stopped on an infeasible subproblem.
+    if !ws.integer_objective || isnothing(primal_sol) || isnothing(dual_bound) ||
+            isnothing(output.master_lp_obj)
         return false
     end
     rounded_gap = tightest_bound(ws, output.master_lp_obj) -
@@ -774,6 +791,27 @@ function has_artificial_vars_in_solution(ws::ColGenWorkspace, tol=RC_IMPROVING_T
     return false
 end
 
+# Whether a phase that ended without a column to add proves what it ended on. The
+# time limit can make any phase the last one.
+#
+# In Phase 0, artificial variables can be left because they are cheaper than the
+# columns.
+_is_conclusive(_ws, ::Phase0, _primal_sol, has_art, _dual_bound) = !has_art
+
+# Phase 1 can only prove infeasibility. Artificial variables left do so only if the
+# dual bound of their sum does: the tolerance of the solver on a badly scaled row,
+# or a pricing solution that does not meet its bound, can leave some for nothing.
+function _is_conclusive(ws, ::Phase1, _primal_sol, has_art, dual_bound)
+    return has_art && !isnothing(dual_bound) &&
+        _sense(ws) * dual_bound > RC_IMPROVING_TOL
+end
+
+# Phase 1 found columns for a feasible master, or could not prove that there are
+# none: a master infeasible without artificial variables settles nothing.
+function _is_conclusive(_ws, ::Phase2, primal_sol, _has_art, _dual_bound)
+    return !isnothing(primal_sol)
+end
+
 function new_phase_output(
     ::Type{<:ColGenPhaseOutput},
     ws::ColGenWorkspace,
@@ -802,6 +840,12 @@ function new_phase_output(
     else
         _has_artificial_vars_in_solution(ws, primal_sol; tol=RC_IMPROVING_TOL)
     end
+    converged = converged &&
+        _is_conclusive(ws, phase, primal_sol, has_art, inc_dual_bound)
+    if phase_id(phase) == 1
+        # It bounds the sum of the artificial variables, not the objective.
+        inc_dual_bound = nothing
+    end
     ip_pruned_flag = _dual_bound_dominated(
         ws, inc_dual_bound, ws.ip_primal_bound
     )
@@ -823,7 +867,8 @@ function next_phase(::ColGenPhaseIterator, ::Phase1, o::ColGenPhaseOutput)
     o.subproblem_infeasible  && return nothing
     !o.has_artificial_vars   && return Phase2()
     o.colgen_converged       && return nothing   # infeasible confirmed
-    return Phase1()
+    # Infeasibility not proved: try without the artificial variables.
+    return Phase2()
 end
 
 function next_phase(::ColGenPhaseIterator, ::Phase2, o::ColGenPhaseOutput)

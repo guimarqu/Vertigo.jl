@@ -20,7 +20,10 @@ Cheap to construct, copy, and compare.
   with that level (default: `0`).
 - `strategy`: Tree search strategy (default: `DepthFirstStrategy()`).
 - `node_limit::Int`: Maximum nodes to explore (default: 10000).
-- `tol::Float64`: Numerical tolerance (default: 1e-6).
+- `tol::Float64`: Numerical tolerance (default: 1e-6). A node is closed when
+  its bound is within `tol` of the incumbent, relative to the value of the
+  incumbent when that value is above 1. With an integer objective, the bounds
+  are rounded and the tolerance is absolute.
 - `rmp_time_limit::Float64`: Time limit in seconds for restricted master
   IP heuristic, each time it runs (default: 60.0).
 - `rmp_time_ratio::Float64`: Time limit of each run of that heuristic, as a
@@ -43,6 +46,13 @@ Cheap to construct, copy, and compare.
   run of that heuristic and the next one, on top of `rmp_frequency` (default:
   5.0). It keeps the heuristic from taking most of the time when the nodes are
   fast. A negative value throws an `ArgumentError`.
+- `rmp_node_limit::Union{Nothing,Int}`: Number of branch-and-bound nodes the
+  solver may explore in each run of that heuristic (default: `nothing`). When
+  it is set, `rmp_time_limit`, `rmp_time_ratio`, `rmp_min_time_limit` and
+  `rmp_min_interval` are ignored: no decision depends on the clock, so two
+  identical runs explore the same tree, unless `time_limit` stops them. The
+  solver must support `MOI.NodeLimit`. A value below 1 throws an
+  `ArgumentError`.
 - `separator`: Robust cut separator (default: `nothing`).
 - `max_cut_rounds::Int`: Maximum cut separation rounds per node
   (default: 0).
@@ -89,6 +99,7 @@ struct BranchCutPriceConfig
     rmp_heuristic::Bool
     rmp_frequency::Int
     rmp_min_interval::Float64
+    rmp_node_limit::Union{Nothing,Int}
     time_limit::Float64
     separator::Union{Nothing,AbstractCutSeparator}
     max_cut_rounds::Int
@@ -110,6 +121,7 @@ struct BranchCutPriceConfig
         rmp_heuristic::Bool = true,
         rmp_frequency::Int = 10,
         rmp_min_interval::Float64 = 5.0,
+        rmp_node_limit::Union{Nothing,Int} = nothing,
         time_limit::Float64 = Inf,
         separator::Union{Nothing,AbstractCutSeparator} = nothing,
         max_cut_rounds::Int = 0,
@@ -133,9 +145,12 @@ struct BranchCutPriceConfig
         if !(rmp_min_interval >= 0)
             throw(ArgumentError("rmp_min_interval must not be negative, got $rmp_min_interval"))
         end
+        if !isnothing(rmp_node_limit) && rmp_node_limit < 1
+            throw(ArgumentError("rmp_node_limit must be at least 1, got $rmp_node_limit"))
+        end
         new(colgen, cg_log_level, strategy, node_limit, tol,
             rmp_time_limit, rmp_time_ratio, rmp_min_time_limit,
-            rmp_heuristic, rmp_frequency, rmp_min_interval, time_limit,
+            rmp_heuristic, rmp_frequency, rmp_min_interval, rmp_node_limit, time_limit,
             separator, max_cut_rounds, min_gap_improvement,
             branching_strategy, log_level, dot_file, initial_solution, primal_heuristic)
     end
