@@ -49,9 +49,14 @@ end
 """
     build_branching_terms(decomp, pool, orig_var)
 
-Build MOI constraint terms for a branching constraint on `orig_var`.
+Build MOI constraint terms for a branching constraint on `orig_var`: the columns
+that contain it, or the master variable itself if it is a pure master one.
 """
 function build_branching_terms(decomp, pool, orig_var)
+    y_var = mapped_pure_master_var(decomp, orig_var)
+    if !isnothing(y_var)
+        return [MOI.ScalarAffineTerm(1.0, y_var)]
+    end
     terms = MOI.ScalarAffineTerm{Float64}[]
     for (col_var, rec) in columns(pool)
         coeff = compute_branching_column_coefficient(

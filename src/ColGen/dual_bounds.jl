@@ -33,6 +33,19 @@ function _lagrangian_multiplicity(decomp, sp_id, sp_value)
     return (sense * sp_value < 0) ? conv_ub : conv_lb
 end
 
+# The dualized rows of pure master variable `y_var`, with its coefficients: its
+# coupling constraints, and the active branching constraints on it.
+function _pure_master_row_entries(ws::ColGenWorkspace, y_var)
+    decomp = ws.decomp
+    entries = copy(pure_master_coupling_coefficients(decomp, y_var))
+    for bc in ws.branching_constraints
+        if mapped_pure_master_var(decomp, bc.orig_var) == y_var.id
+            push!(entries, CouplingEntry(bc.constraint_index, 1.0))
+        end
+    end
+    return entries
+end
+
 function compute_dual_bound(
     ws::ColGenWorkspace,
     phase::CGPhase,
@@ -110,7 +123,7 @@ function compute_dual_bound(
     pure_master_contrib = 0.0
     for y_var in pure_master_variables(decomp)
         rc_y = _objective_cost(phase, pure_master_cost(decomp, y_var))
-        for entry in pure_master_coupling_coefficients(decomp, y_var)
+        for entry in _pure_master_row_entries(ws, y_var)
             rc_y -= entry.coefficient * dual_values(entry.constraint_id)
         end
         pure_master_contrib += rc_y * pure_master_lagrangian_value(decomp, y_var, rc_y)
