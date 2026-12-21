@@ -990,7 +990,8 @@ colgen_output_type(::ColGenWorkspace) = ColGenOutput
 
 # Whether the dual bound is too far from the master LP value to prove it.
 function _has_weak_dual_bound(ws::ColGenWorkspace, p::ColGenPhaseOutput)
-    lp_value, dual_bound = p.master_lp_obj, p.incumbent_dual_bound
+    lp_value = p.master_lp_obj
+    dual_bound = p.incumbent_dual_bound
     tol = WEAK_DUAL_BOUND_RTOL * max(1.0, abs(lp_value))
     rounded_gap = tightest_bound(ws, lp_value) - tightest_bound(ws, dual_bound)
     return _sense(ws) * (lp_value - dual_bound) > tol && !iszero(rounded_gap)
