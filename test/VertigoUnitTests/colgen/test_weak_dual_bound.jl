@@ -10,7 +10,7 @@ function _status_at_convergence(sense, value, dual_bound; integer_objective = fa
         PrimalMoiSolution(value, Dict{MOI.VariableIndex,Float64}())
     )
     phase_output = Vertigo.ColGen.ColGenPhaseOutput(
-        value, dual_bound, 1, false, true, false, false, solution
+        value, dual_bound, 1, false, true, false, false, solution, false
     )
     return Vertigo.ColGen.new_output(ColGenOutput, ws, phase_output).status
 end

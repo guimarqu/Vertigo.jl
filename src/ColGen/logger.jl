@@ -205,6 +205,8 @@ function _print_cg_footer(
         println("[STATUS] Time limit reached.")
     elseif output.status == weak_dual_bound
         println("[STATUS] No more columns, but the dual bound proves nothing.")
+    elseif output.status == master_unbounded
+        println("[STATUS] Unbounded master problem.")
     else
         println("[STATUS] Iteration limit reached.")
     end

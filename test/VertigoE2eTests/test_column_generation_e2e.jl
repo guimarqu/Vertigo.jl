@@ -446,23 +446,50 @@ function test_unbounded_subproblem()
 end
 
 # The pure master variable y lowers the cost without limit.
+function _unbounded_master_decomposition()
+    model = Model(HiGHS.Optimizer)
+    set_silent(model)
+    @variable(model, x[k in 1:1, t in 1:2], Bin)
+    @variable(model, y >= 0)
+    @constraint(model, cover[t in 1:2], x[1, t] + y >= 1)
+    @constraint(model, knapsack[k in 1:1], x[k, 1] + x[k, 2] <= 2)
+    @objective(model, Min, x[1, 1] + x[1, 2] - y)
+    decomp, _ = @dantzig_wolfe model begin
+        x[k, _] => subproblem(k)
+        knapsack[k] => subproblem(k)
+        y => master()
+        cover[_] => master()
+    end
+    return decomp
+end
+
 function test_unbounded_master()
     @testset "[colgen] an unbounded master is reported (issue #187)" begin
-        model = Model(HiGHS.Optimizer)
-        set_silent(model)
-        @variable(model, x[k in 1:1, t in 1:2], Bin)
-        @variable(model, y >= 0)
-        @constraint(model, cover[t in 1:2], x[1, t] + y >= 1)
-        @constraint(model, knapsack[k in 1:1], x[k, 1] + x[k, 2] <= 2)
-        @objective(model, Min, x[1, 1] + x[1, 2] - y)
-        decomp, _ = @dantzig_wolfe model begin
-            x[k, _] => subproblem(k)
-            knapsack[k] => subproblem(k)
-            y => master()
-            cover[_] => master()
+        output = run_col_gen(
+            _unbounded_master_decomposition(), ColGenConfig(silent=true)
+        )
+        @test output.status == master_unbounded
+        @test isnothing(output.master_lp_obj)
+    end
+    @testset "[branch_and_price] an unbounded master is reported (issue #261)" begin
+        output = run_branch_and_price(BranchCutPriceWorkspace(
+            _unbounded_master_decomposition(), BranchCutPriceConfig()
+        ))
+        @test output.status == Vertigo.BranchCutPrice.UNBOUNDED
+        @test output.best_dual_bound == -Inf
+        @test output.nodes_explored == 1
+    end
+    @testset "[branch_and_price] an unbounded master below the root throws" begin
+        space = BranchCutPriceWorkspace(
+            _unbounded_master_decomposition(), BranchCutPriceConfig()
+        )
+        root = Vertigo.TreeSearch.new_root(space)
+        child = Vertigo.TreeSearch.child_node(
+            space.id_counter, root, root.local_forward_diff, root.local_backward_diff
+        )
+        @test_throws "is unbounded, but the one of the root is not" begin
+            Vertigo.TreeSearch.evaluate!(BPEvaluator(), space, child)
         end
-        @test_throws "UnboundedProblemError: Unbounded master problem." run_col_gen(
-            decomp, ColGenConfig(silent=true))
     end
 end
 

@@ -11,12 +11,14 @@ Visual status of a search node in the Graphviz dot output.
 - `DotPrunedInfeasible`: Node pruned due to infeasibility.
 - `DotPrunedBound`: Node pruned by bound.
 - `DotFeasible`: IP-feasible solution found at this node.
+- `DotUnbounded`: Master LP of the node unbounded; the search stops.
 """
 @enum DotNodeStatus begin
     DotBranched
     DotPrunedInfeasible
     DotPrunedBound
     DotFeasible
+    DotUnbounded
 end
 
 """
@@ -57,6 +59,9 @@ function _derive_dot_status(
     if ts_status == TreeSearch.FEASIBLE
         return DotFeasible
     elseif ts_status == TreeSearch.CUTOFF
+        if !isnothing(cg_output) && cg_output.status == ColGen.master_unbounded
+            return DotUnbounded
+        end
         if !isnothing(cg_output) && (
             cg_output.status == ColGen.master_infeasible ||
             cg_output.status == ColGen.subproblem_infeasible
@@ -74,6 +79,7 @@ function _dot_shape_and_color(s::DotNodeStatus)
     s == DotBranched && return ("ellipse", "lightblue")
     s == DotPrunedInfeasible && return ("box", "gray")
     s == DotPrunedBound && return ("box", "lightcoral")
+    s == DotUnbounded && return ("box", "orchid")
     return ("doubleoctagon", "gold")
 end
 
@@ -81,6 +87,7 @@ function _dot_status_text(s::DotNodeStatus)
     s == DotBranched && return "branched"
     s == DotPrunedInfeasible && return "infeasible"
     s == DotPrunedBound && return "pruned (bound)"
+    s == DotUnbounded && return "unbounded"
     return "IP feasible"
 end
 

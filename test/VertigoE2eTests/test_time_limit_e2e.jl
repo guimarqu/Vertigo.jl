@@ -60,7 +60,7 @@ function test_time_limit_early_phase()
             primal_sol = MasterPrimalSolution(PrimalMoiSolution(0.0, values))
             # No column was added: the phase converged, with a dual bound of 3.
             iteration = ColGenIterationOutput(
-                3.0, 3.0, 0, nothing, nothing, false, primal_sol
+                3.0, 3.0, 0, nothing, nothing, false, primal_sol, false
             )
             output = new_phase_output(
                 ColGenPhaseOutput, ws, true, phase, ExactStage(), iteration, 1, 3.0
