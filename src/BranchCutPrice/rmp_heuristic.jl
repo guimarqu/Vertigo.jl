@@ -22,7 +22,8 @@ end
 # Whether the restricted master heuristic runs at the current node, at time
 # `now`: at the first node that reaches it, then at the first one at least
 # `rmp_frequency` nodes and `rmp_min_interval` seconds after the last run. Nodes
-# closed by their bound are counted, but never reach it.
+# closed by their bound are counted, but never reach it. With `rmp_node_limit`,
+# the seconds do not count.
 function _is_rmp_heuristic_due(space::BranchCutPriceWorkspace, now)
     if !space.rmp_heuristic
         return false
@@ -30,13 +31,17 @@ function _is_rmp_heuristic_due(space::BranchCutPriceWorkspace, now)
     is_first_run = space.next_rmp_node == 1
     return is_first_run || (
         space.nodes_explored >= space.next_rmp_node &&
-        now - space.last_rmp_end >= space.rmp_min_interval
+        (!isnothing(space.rmp_node_limit) ||
+            now - space.last_rmp_end >= space.rmp_min_interval)
     )
 end
 
 # Seconds the restricted master heuristic may take if it starts at `now`.
 function _rmp_time_limit(space::BranchCutPriceWorkspace, now)
     time_left = max(space.deadline - now, 0.0)
+    if !isnothing(space.rmp_node_limit)
+        return time_left
+    end
     limit = min(space.rmp_time_limit, time_left)
     if isfinite(space.rmp_time_ratio)
         share = space.rmp_time_ratio * (now - space.last_rmp_end)
@@ -55,7 +60,8 @@ fixes the artificial variables to 0, solves, then removes these
 constraints. The problem is infeasible when no integer solution is
 made of the current columns only.
 
-The solver stops after `time_limit` seconds.
+The solver stops after `time_limit` seconds, or after `rmp_node_limit` nodes if
+the configuration sets it.
 
 Returns a `ColGen.MasterIpPrimalSol` if a feasible IP solution
 is found, `nothing` otherwise.
@@ -104,7 +110,10 @@ function solve_restricted_master_ip!(
         for art_var in ColGen.artificial_variables(space.ws)
     ]
 
-    MOI.set(backend, MOI.TimeLimitSec(), time_limit)
+    MOI.set(backend, MOI.TimeLimitSec(), isfinite(time_limit) ? time_limit : nothing)
+    if !isnothing(space.rmp_node_limit)
+        MOI.set(backend, MOI.NodeLimit(), space.rmp_node_limit)
+    end
     MOI.optimize!(backend)
 
     # The artificial variables are fixed to 0, up to the tolerance of the
@@ -156,6 +165,9 @@ function solve_restricted_master_ip!(
     end
 
     MOI.set(backend, MOI.TimeLimitSec(), nothing)
+    if !isnothing(space.rmp_node_limit)
+        MOI.set(backend, MOI.NodeLimit(), nothing)
+    end
     restore_basis!(backend, basis)
 
     return result

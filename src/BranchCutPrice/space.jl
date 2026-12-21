@@ -64,6 +64,7 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     rmp_heuristic::Bool
     rmp_frequency::Int
     rmp_min_interval::Float64
+    rmp_node_limit::Union{Nothing,Int}
     next_rmp_node::Int     # first node count at which the heuristic runs again
     last_rmp_end::Float64  # `time()` at the end of its last run, or at the start
     time_limit::Float64
@@ -132,6 +133,7 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         config.rmp_heuristic,
         config.rmp_frequency,
         config.rmp_min_interval,
+        config.rmp_node_limit,
         1,
         time(),
         config.time_limit,
