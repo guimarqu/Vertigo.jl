@@ -126,10 +126,13 @@ function _set_incumbent_bound!(space::BranchCutPriceWorkspace)
     return
 end
 
-# Whether column generation hit a limit on a master solution that gives nothing
-# to branch on. Such a solution does not close the node either: a missing column
-# could give a better one.
+# Whether column generation ended without a master solution, or hit a limit on
+# one that gives nothing to branch on. Such a solution does not close the node
+# either: a missing column could give a better one.
 function _needs_more_columns(space::BranchCutPriceWorkspace, cg_output)
+    if cg_output.status == ColGen.weak_dual_bound
+        return isnothing(cg_output.master_lp_primal_sol)
+    end
     if cg_output.status != ColGen.iteration_limit &&
        cg_output.status != ColGen.time_limit
         return false
@@ -154,7 +157,7 @@ end
 # time limit stopped it, and it found no column. It has neither solved the master
 # nor proved it infeasible.
 function _is_stuck(space::BranchCutPriceWorkspace, cg_output, nb_columns)
-    return cg_output.status == ColGen.iteration_limit &&
+    return cg_output.status == ColGen.weak_dual_bound &&
         TreeSearch.ts_total_columns(space) == nb_columns
 end
 

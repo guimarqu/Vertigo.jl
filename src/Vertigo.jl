@@ -66,7 +66,7 @@ export ColumnPool
 # Context and solver entry point
 export ColGenConfig, ColGenWorkspace, ColGenLoggerWorkspace
 export run_col_gen, run_column_generation, ColGenOutput
-export ColGenStatus, optimal, master_infeasible, subproblem_infeasible, iteration_limit, ip_pruned, time_limit, master_unbounded
+export ColGenStatus, optimal, master_infeasible, subproblem_infeasible, iteration_limit, ip_pruned, time_limit, master_unbounded, weak_dual_bound
 export WentgesSmoothing, NoStabilization
 
 # Pricers

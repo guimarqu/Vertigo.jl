@@ -412,7 +412,7 @@ const CGPhase = Union{SubgradientPhase,MasterLpPhase}
 struct ExactStage end
 struct NoStabilization end
 
-@enum ColGenStatus optimal master_infeasible subproblem_infeasible iteration_limit ip_pruned time_limit master_unbounded
+@enum ColGenStatus optimal master_infeasible subproblem_infeasible iteration_limit ip_pruned time_limit master_unbounded weak_dual_bound
 
 # Only the first run uses the subgradient: the next ones (cut rounds, nodes,
 # probes) start from the columns and the basis of the master LP.
@@ -768,6 +768,7 @@ struct ColGenPhaseOutput
     nb_iterations::Int
     has_artificial_vars::Bool   # condition A: art vars active in solution
     colgen_converged::Bool      # condition D: CG has converged
+    no_column_added::Bool       # by the last iteration
     subproblem_infeasible::Bool
     ip_pruned::Bool
     master_lp_primal_sol::Union{Nothing,MasterPrimalSolution}
@@ -826,8 +827,9 @@ function new_phase_output(
     bounds_meet = _do_bounds_meet(ws, phase, colgen_iter_output, inc_dual_bound)
     subprob_inf = colgen_iter_output.subproblem_infeasible
     is_unbounded = colgen_iter_output.master_unbounded
+    no_column_added = colgen_iter_output.nb_columns_added == 0
     converged   = bounds_meet ||
-        (colgen_iter_output.nb_columns_added == 0 && !subprob_inf && !is_unbounded)
+        (no_column_added && !subprob_inf && !is_unbounded)
     # Read the stored solution, not the master: columns may have been added since
     # the last solve, and some solvers then drop their results. Without a stored
     # solution, the master LP was infeasible and no column was added.
@@ -850,8 +852,8 @@ function new_phase_output(
         ws, inc_dual_bound, ws.ip_primal_bound
     )
     return ColGenPhaseOutput(
-        mlp, inc_dual_bound, iteration, has_art, converged, subprob_inf,
-        ip_pruned_flag, colgen_iter_output.master_lp_primal_sol,
+        mlp, inc_dual_bound, iteration, has_art, converged, no_column_added,
+        subprob_inf, ip_pruned_flag, colgen_iter_output.master_lp_primal_sol,
         proves_unbounded
     )
 end
@@ -986,6 +988,15 @@ end
 
 colgen_output_type(::ColGenWorkspace) = ColGenOutput
 
+# Whether the dual bound is too far from the master LP value to prove it.
+function _has_weak_dual_bound(ws::ColGenWorkspace, p::ColGenPhaseOutput)
+    lp_value = p.master_lp_obj
+    dual_bound = p.incumbent_dual_bound
+    tol = WEAK_DUAL_BOUND_RTOL * max(1.0, abs(lp_value))
+    rounded_gap = tightest_bound(ws, lp_value) - tightest_bound(ws, dual_bound)
+    return _sense(ws) * (lp_value - dual_bound) > tol && !iszero(rounded_gap)
+end
+
 function new_output(
     ::Type{ColGenOutput}, ws::ColGenWorkspace, p::ColGenPhaseOutput
 )
@@ -1014,8 +1025,9 @@ function new_output(
         if isnothing(p.master_lp_primal_sol)
             error("Column generation converged on an infeasible master LP: a master constraint has no artificial variable.")
         end
+        status = _has_weak_dual_bound(ws, p) ? weak_dual_bound : optimal
         return ColGenOutput(
-            optimal, p.master_lp_obj,
+            status, p.master_lp_obj,
             p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     elseif time_limit_reached(ws)
@@ -1024,8 +1036,9 @@ function new_output(
             p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     else
+        status = p.no_column_added ? weak_dual_bound : iteration_limit
         return ColGenOutput(
-            iteration_limit, p.master_lp_obj,
+            status, p.master_lp_obj,
             p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     end

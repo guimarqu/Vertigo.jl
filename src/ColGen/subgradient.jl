@@ -213,7 +213,7 @@ function new_phase_output(
     # The next phase counts its iterations from 1: `max_cg_iterations` limits
     # the ones that solve the master LP.
     return ColGenPhaseOutput(
-        nothing, incumbent_dual_bound, 1, false, false,
+        nothing, incumbent_dual_bound, 1, false, false, false,
         output.subproblem_infeasible, pruned, nothing, false
     )
 end
