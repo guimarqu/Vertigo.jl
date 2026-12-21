@@ -8,7 +8,7 @@ function test_branch_and_price()
         # The root LP is fractional. Stop CG immediately after pricing so
         # the master contains columns absent from the last LP solution.
         config = BranchCutPriceConfig(
-            colgen = ColGenConfig(max_cg_iterations = 1),
+            colgen = ColGenConfig(max_cg_iterations = 1, integer_objective = false),
             rmp_heuristic = false,
             node_limit = 1
         )
