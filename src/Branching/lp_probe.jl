@@ -15,8 +15,7 @@ Returns `(nothing, true)` if the LP is infeasible or infeasible/unbounded,
 otherwise returns `(MOI.ObjectiveValue(backend), false)`.
 """
 function solve_master_lp_only!(backend)
-    MOI.optimize!(backend)
-    status = MOI.get(backend, MOI.TerminationStatus())
+    status = ColGen.solve_master_lp!(backend)
     if status == MOI.INFEASIBLE || status == MOI.INFEASIBLE_OR_UNBOUNDED
         return (nothing, true)
     end
