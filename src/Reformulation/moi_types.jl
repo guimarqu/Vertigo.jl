@@ -11,9 +11,6 @@ struct PricingSubproblemId
     value::Int
 end
 
-# The default hash depends on the address of the type, which changes with each
-# precompilation, and so would the order of the dictionaries with these keys: the
-# same model would be solved differently by two builds.
 Base.hash(id::PricingSubproblemId, h::UInt) = hash(id.value, h)
 
 const _SAF = MOI.ScalarAffineFunction{Float64}
@@ -50,7 +47,6 @@ struct TaggedCI
     kind::CIKind
 end
 @assert isbitstype(TaggedCI)
-# Same reason as for `PricingSubproblemId`.
 Base.hash(ci::TaggedCI, h::UInt) = hash(ci.value, hash(UInt8(ci.kind), h))
 function Base.isless(a::TaggedCI, b::TaggedCI)
     return (a.kind, a.value) < (b.kind, b.value)

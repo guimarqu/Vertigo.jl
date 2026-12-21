@@ -89,8 +89,6 @@ function test_reformulation_projection_order()
 end
 
 function test_reformulation_id_order()
-    # With the default hash, the order changes with each precompilation. The hash of
-    # an integer does not, so dictionaries keyed by ids and by integers agree.
     @testset "[reformulation] the order of subproblem ids is that of their values" begin
         ids = Dict(PricingSubproblemId(i) => nothing for i in 1:20)
         values = Dict(i => nothing for i in 1:20)
