@@ -282,6 +282,20 @@ function test_branch_and_price()
         @test output.best_dual_bound ≈ 150.0 atol = 1e-10
     end
 
+    # Issue #255: the columns are integral, but the pricing did not prove the
+    # value of the master, 160.
+    @testset "[branch_and_price] integral columns above the node bound keep it" begin
+        space, root, (task_1, both, task_2) = unbranchable_root(150.0)
+        Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(160.0))
+        set_master_lp_values!(root, Dict(task_1 => 1.0, both => 0.0, task_2 => 1.0))
+        children = TreeSearch.branch!(space, root)
+        output = TreeSearch.output(space)
+        @test isempty(children)
+        @test output.status == Vertigo.BRANCHING_INCOMPLETE
+        @test space.unbranchable_node_bounds[root.id] ≈ 150.0 atol = 1e-10
+        @test output.best_dual_bound ≈ 150.0 atol = 1e-10
+    end
+
     # Issue #235: the tolerance is 1e-6 relative to the incumbent, 1000 here,
     # but absolute when the bounds are rounded: any bound above 999 is 1000.
     for (integer_objective, bound, pruned) in [
@@ -297,15 +311,6 @@ function test_branch_and_price()
             Vertigo.BranchCutPrice._set_improving_incumbent!(space, ip_sol(1000.0))
             @test Vertigo.BranchCutPrice._should_prune(space, bound) == pruned
         end
-    end
-
-    @testset "[branch_and_price] integral columns close the node" begin
-        space, root, (task_1, both, task_2) = unbranchable_root(150.0)
-        set_master_lp_values!(root, Dict(task_1 => 1.0, both => 0.0, task_2 => 1.0))
-        children = TreeSearch.branch!(space, root)
-        @test isempty(children)
-        @test !haskey(space.open_node_bounds, root.id)
-        @test isempty(space.unbranchable_node_bounds)
     end
 
     @testset "[branch_and_price] a fractional integer pure master variable leaves the node unbranchable" begin

@@ -11,11 +11,12 @@ Why a branch-and-price run ended.
 - `INFEASIBLE`: the tree was fully explored without an incumbent.
 - `NODE_LIMIT`: the node limit was reached first.
 - `TIME_LIMIT`: the time limit was reached first.
-- `BRANCHING_INCOMPLETE`: the search ended with nodes it could not branch:
-  their projection onto the original variables is integral but their
-  columns are not, and their bound is neither closed nor pruned by the
-  incumbent. `best_dual_bound` covers them. A node or time limit takes
-  precedence over it.
+- `BRANCHING_INCOMPLETE`: the search ended with nodes it could not branch,
+  whose bound the incumbent does not reach. Their projection onto the
+  original variables is integral but their columns are not, or the pricing
+  gave a bound too weak to prove that no column is missing.
+  `best_dual_bound` covers them. A node or time limit takes precedence over
+  it.
 - `SEARCH_INCOMPLETE`: the search strategy dropped nodes that could hold a
   better solution (beam search). `best_dual_bound` covers them. Every other
   status takes precedence over it.

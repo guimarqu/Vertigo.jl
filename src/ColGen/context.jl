@@ -774,6 +774,23 @@ function has_artificial_vars_in_solution(ws::ColGenWorkspace, tol=RC_IMPROVING_T
     return false
 end
 
+# Whether a phase that ended without a column to add proves what it ended on.
+_is_conclusive(_ws, ::Phase0, _primal_sol, _has_art, _dual_bound) = true
+
+# Artificial variables left prove that the master is infeasible only if the dual
+# bound of their sum does. The tolerance of the solver on a badly scaled row, or
+# a pricing solution that does not meet its bound, can leave some for nothing.
+function _is_conclusive(ws, ::Phase1, _primal_sol, has_art, dual_bound)
+    return !has_art ||
+        (!isnothing(dual_bound) && _sense(ws) * dual_bound > RC_IMPROVING_TOL)
+end
+
+# Phase 1 found columns for a feasible master, or could not prove that there are
+# none: a master infeasible without artificial variables settles nothing.
+function _is_conclusive(_ws, ::Phase2, primal_sol, _has_art, _dual_bound)
+    return !isnothing(primal_sol)
+end
+
 function new_phase_output(
     ::Type{<:ColGenPhaseOutput},
     ws::ColGenWorkspace,
@@ -797,6 +814,8 @@ function new_phase_output(
     else
         _has_artificial_vars_in_solution(ws, primal_sol; tol=RC_IMPROVING_TOL)
     end
+    converged = converged &&
+        _is_conclusive(ws, phase, primal_sol, has_art, inc_dual_bound)
     ip_pruned_flag = _dual_bound_dominated(
         ws, inc_dual_bound, ws.ip_primal_bound
     )
@@ -817,7 +836,8 @@ function next_phase(::ColGenPhaseIterator, ::Phase1, o::ColGenPhaseOutput)
     o.subproblem_infeasible  && return nothing
     !o.has_artificial_vars   && return Phase2()
     o.colgen_converged       && return nothing   # infeasible confirmed
-    return Phase1()
+    # Infeasibility not proved: try without the artificial variables.
+    return Phase2()
 end
 
 function next_phase(::ColGenPhaseIterator, ::Phase2, o::ColGenPhaseOutput)

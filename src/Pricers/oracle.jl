@@ -38,6 +38,10 @@ In minimization (swap the infinities in maximization):
 | none | finite | nothing worth returning, and the bound proves it |
 | none | `Inf` | the subproblem is infeasible |
 | none | `-Inf` | `ArgumentError`: column generation would stop without a proof |
+
+The pricing must end exact: when no solution improves, only a bound equal to the
+value of the best one proves that no column is missing. With a weaker bound, the
+result stays valid but branch-and-price can end with `BRANCHING_INCOMPLETE`.
 """
 struct OracleAnswer
     solutions::Vector{Vector{Float64}}

@@ -67,6 +67,7 @@ include("test_non_incremental_solver_e2e.jl")
 include("test_integer_objective_e2e.jl")
 include("test_badly_scaled_master_e2e.jl")
 include("test_optimality_tolerance_e2e.jl")
+include("test_weak_pricing_bound_e2e.jl")
 
 # ────────────────────────────────────────────────────────────────────────────────────────
 # Entry point
@@ -93,6 +94,8 @@ function run()
     test_integer_objective_e2e()
     test_badly_scaled_master_e2e()
     test_optimality_tolerance_e2e()
+    test_weak_pricing_bound_e2e()
+    test_badly_scaled_feasible_e2e()
 end
 
 end # module VertigoE2eTests

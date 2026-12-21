@@ -148,11 +148,20 @@ function _needs_more_columns(space::BranchCutPriceWorkspace, cg_output)
     return isnothing(fractional_var)
 end
 
+# Whether another run would end as this one, which started with `nb_columns`: no
+# time limit stopped it, and it found no column. It has neither solved the master
+# nor proved it infeasible.
+function _is_stuck(space::BranchCutPriceWorkspace, cg_output, nb_columns)
+    return cg_output.status == ColGen.iteration_limit &&
+        TreeSearch.ts_total_columns(space) == nb_columns
+end
+
 # Run column generation at the current node, and again as long as its limits
 # leave the node with nothing to branch on.
 function _run_node_column_generation!(space::BranchCutPriceWorkspace)
     ws = space.ws
     _set_incumbent_bound!(space)
+    nb_columns = TreeSearch.ts_total_columns(space)
     cg_output = ColGen.run_column_generation(ws)
 
     # A run cut by its own time limit could stop at the same point every time.
@@ -161,9 +170,12 @@ function _run_node_column_generation!(space::BranchCutPriceWorkspace)
     ColGen.set_run_time_limit!(ws, Inf)
     try
         is_out_of_time = false
-        while !is_out_of_time && _needs_more_columns(space, cg_output)
+        is_stuck = _is_stuck(space, cg_output, nb_columns)
+        while !is_out_of_time && !is_stuck && _needs_more_columns(space, cg_output)
+            nb_columns = TreeSearch.ts_total_columns(space)
             cg_output = ColGen.run_column_generation(ws)
             is_out_of_time = cg_output.status == ColGen.time_limit
+            is_stuck = _is_stuck(space, cg_output, nb_columns)
         end
     finally
         ColGen.set_run_time_limit!(ws, run_time_limit)
@@ -237,8 +249,17 @@ function TreeSearch.evaluate!(
     # branched. Its bound stays among the open ones and the search stops.
     is_search_out_of_time =
         cg_output.status == ColGen.time_limit && _time_is_up(space)
-    if is_search_out_of_time || _needs_more_columns(space, cg_output)
+    if is_search_out_of_time
         space.open_node_bounds[node.id] = node.dual_bound
+        _recompute_global_dual_bound!(space)
+        return TreeSearch.CUTOFF
+    end
+
+    # Column generation is stuck without a solution to branch on: the node may
+    # be feasible, so it leaves the tree with its bound.
+    if _needs_more_columns(space, cg_output)
+        delete!(space.open_node_bounds, node.id)
+        space.unbranchable_node_bounds[node.id] = node.dual_bound
         _recompute_global_dual_bound!(space)
         return TreeSearch.CUTOFF
     end

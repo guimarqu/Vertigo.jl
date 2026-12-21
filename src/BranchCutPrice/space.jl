@@ -51,8 +51,8 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     last_ip_incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
     best_dual_bound::Float64
     open_node_bounds::Dict{Int,Float64}
-    # Nodes whose projection is integral but whose columns are not: no
-    # branching rule applies, so they leave the tree with their bound.
+    # Nodes with nothing to branch on and a bound the incumbent does not reach:
+    # they leave the tree with their bound.
     unbranchable_node_bounds::Dict{Int,Float64}
     nodes_explored::Int
     root_lp_value::Union{Float64,Nothing}
@@ -262,13 +262,11 @@ function TreeSearch.branch!(space::BranchCutPriceWorkspace, node)
         space.branching_strategy, space, node, primal_values
     )
     if result.status == all_integral
-        master_sol = node.user_data.cg_output.master_lp_primal_sol
-        if !ColGen.is_master_integral(master_sol, space.ws)
-            # The projection is integral but the columns are not: no
-            # branching rule applies yet, and the node bound is not closed.
-            space.unbranchable_node_bounds[node.id] = node.dual_bound
-            _run_rmp_heuristic_at_unbranchable_node!(space, node.user_data.cg_output)
-        end
+        # The incumbent does not reach the node bound, or the node would be
+        # pruned. The columns are fractional behind an integral projection, or
+        # they are integral but pricing did not prove that none is missing.
+        space.unbranchable_node_bounds[node.id] = node.dual_bound
+        _run_rmp_heuristic_at_unbranchable_node!(space, node.user_data.cg_output)
     end
     if result.status == all_integral || result.status == node_infeasible
         _recompute_global_dual_bound!(space)
