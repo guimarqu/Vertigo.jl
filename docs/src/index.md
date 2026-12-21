@@ -11,8 +11,6 @@ would for any solver, say which constraints link the blocks, and Vertigo
 solves it by Dantzig–Wolfe decomposition: column generation for the bound,
 branch-cut-and-price for the integer optimum.
 
-The package is experimental.
-
 ## The problem it solves
 
 A model with blocks ``k \in K``, each with its own variables ``x^k`` and

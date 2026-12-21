@@ -17,8 +17,6 @@ notation of the [home page](@ref "The problem it solves").
   `Vertigo.OPTIMAL`. They are usable, but not exported: they may move
   without notice.
 - Names that begin with an underscore are private, everywhere.
-- The package is experimental: even exported names may change between
-  versions.
 
 ## The parts and their roles
 

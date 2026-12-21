@@ -17,9 +17,6 @@ Vertigo solves mixed-integer programs that fall apart into independent blocks on
 
 Write the model in [JuMP](https://github.com/jump-dev/JuMP.jl) as you would for any solver and say which constraints link the blocks. Vertigo applies a Dantzig–Wolfe decomposition, then uses column generation for the bound and branch-cut-and-price for the integer optimum.
 
-> [!WARNING]
-> Vertigo is experimental: its API may change without notice.
-
 ## Features
 
 - **Declarative decomposition**: `@dantzig_wolfe` assigns the variables and constraints of a JuMP model to the master or to a subproblem, by name
@@ -32,11 +29,11 @@ Write the model in [JuMP](https://github.com/jump-dev/JuMP.jl) as you would for 
 
 ## Installation
 
-Vertigo is not registered yet. Install it from its repository, along with JuMP and a solver:
+Install Vertigo, along with JuMP and a solver:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/guimarqu/Vertigo.jl")
+Pkg.add("Vertigo")
 Pkg.add(["JuMP", "HiGHS"])
 ```
 
