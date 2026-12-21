@@ -106,17 +106,18 @@ nothing # hide
 
 ## Strong branching
 
-!!! warning "Strong branching fails with HiGHS 1.29"
-    Vertigo also ships a strong branching strategy, which probes several
-    candidate variables (first by solving the master LP of each child, then
-    by a few column generation iterations) and keeps the one that raises the
-    bounds most, learning pseudocosts as it goes. With HiGHS.jl 1.29 it
-    stops at the first probe with the error *"Column … is missing a value
-    for `MOI.VariableBasisStatus`"*. It is not executed on this site.
+Vertigo also ships a strong branching strategy, which probes several candidate
+variables (first by solving the master LP of each child, then by a few column
+generation iterations) and keeps the one that raises the bounds most, learning
+pseudocosts as it goes. On the model of the example above:
 
-The configuration, not executed here:
-
-```julia
+```@example branching
+model = VertigoDoc.gap_model(data)
+decomposition, _ = @dantzig_wolfe model begin
+    x[k, _] => subproblem(k)
+    assign[_] => master()
+    knapsack[k] => subproblem(k)
+end
 strong = Vertigo.Branching.MultiPhaseStrongBranching(;
     max_candidates = 20,          # candidates kept, by pseudocost estimate
     phases = [
@@ -125,7 +126,10 @@ strong = Vertigo.Branching.MultiPhaseStrongBranching(;
     ],
     reliability_threshold = 8,    # probes before a pseudocost is trusted
 )
-config = BranchCutPriceConfig(branching_strategy = strong)
+config = BranchCutPriceConfig(branching_strategy = strong, node_limit = 3)
+set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+optimize!(model)
+solution_summary(model)
 ```
 
 ## Settings
