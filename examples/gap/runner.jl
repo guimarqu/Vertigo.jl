@@ -19,7 +19,7 @@ mutable struct BenchResult
     instance::String
     n::Int
     m::Int
-    status::BPStatus
+    status::Vertigo.BPStatus
     wall_time_s::Float64
     primal_bound::Union{Float64,Nothing}
     dual_bound::Union{Float64,Nothing}
@@ -70,14 +70,14 @@ function run_one(json_path::String, cfg::BenchConfig, meta)::BenchResult
             colgen_config = ColGenConfig(
                 smoothing_alpha=cfg.smoothing_alpha, silent=true
             )
-            ws = ColGenWorkspace(decomp, colgen_config)
+            ws = Vertigo.ColGenWorkspace(decomp, colgen_config)
             bcp_ctx = BranchCutPriceContext(
                 ws;
                 node_limit = cfg.node_limit,
                 rmp_time_limit = cfg.rmp_time_limit,
                 log_level = 0
             )
-            output = run_branch_and_price(bcp_ctx)
+            output = Vertigo.run_branch_and_price(bcp_ctx)
         catch err
             @warn "instance $(inst.name) failed" exception=(err, catch_backtrace())
             output = nothing

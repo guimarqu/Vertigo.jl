@@ -25,6 +25,14 @@ multiplicities, their variables with original costs ``c^k``, their
 coefficients ``A^k`` in the master constraints, the right-hand sides ``a``,
 and a key for each original variable. You supply the solver models.
 
+The builder is not exported:
+
+```@example recipes
+using Vertigo: PricingSubproblemId, DWReformulationBuilder, add_subproblem!,
+    add_sp_variable!, add_coupling_coefficient!, add_mapping!,
+    add_coupling_constraint!, build, set_models!, TaggedCI
+```
+
 **1. The master model**: the master constraints with an empty left-hand
 side (the columns fill it) and their right-hand side, plus the two
 convexity rows of each subproblem.
@@ -150,7 +158,7 @@ example, and counts its calls:
 include(joinpath(@__DIR__, "..", "VertigoDoc.jl"))
 opening_data = VertigoDoc.opening_costs_data()
 
-mutable struct CapacitySeparator <: AbstractCutSeparator
+mutable struct CapacitySeparator <: Vertigo.AbstractCutSeparator
     y::Any                    # the opening variables of the model
     lp::Model                 # the separation LP, built once
     ψ::Vector{VariableRef}

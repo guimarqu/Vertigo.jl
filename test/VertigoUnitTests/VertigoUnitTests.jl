@@ -12,6 +12,25 @@ using MathOptInterface
 const MOI = MathOptInterface
 
 using Vertigo
+# Not exported, unlike the names of the tutorials.
+using Vertigo: dantzig_wolfe_decomposition, dantzig_wolfe_subproblem,
+    dantzig_wolfe_master, PricingSubproblemId, DWReformulation,
+    DWReformulationBuilder, add_subproblem!, add_sp_variable!,
+    add_coupling_coefficient!, add_mapping!, add_pure_master_variable!,
+    add_pure_master_coupling!, add_coupling_constraint!, build, TaggedCI,
+    with_typed_ci, ColumnPool, ColGenWorkspace, ColGenLoggerWorkspace,
+    run_col_gen, run_column_generation, ColGenOutput, optimal,
+    subproblem_infeasible, iteration_limit, master_unbounded,
+    weak_dual_bound, WentgesSmoothing, NoStabilization, OracleQuery,
+    subproblem_variables, subproblem_fixed_cost, convexity_bounds,
+    subproblem_variable_is_integer, has_setup_variable,
+    coupling_constraints, is_minimization, original_cost,
+    coupling_coefficients, pure_master_variables, pure_master_cost,
+    pure_master_bounds, nonzero_entries, has_column, record_column!,
+    columns_for_subproblem, column_original_cost, master_model, sp_model,
+    sp_models, set_models!, convexity_ub_ci, convexity_lb_ci, BPEvaluator,
+    BPOutput, BranchCutPriceWorkspace, run_branch_and_price,
+    TreeSearchLoggerContext
 using Vertigo.ColGen: MasterPrimalSolution, PrimalMoiSolution,
     check_primal_ip_feasibility!, update_inc_primal_sol!, Phase0, Phase1, Phase2,
     get_column_sp_id, get_column_cost, get_column_solution

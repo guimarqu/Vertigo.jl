@@ -42,61 +42,71 @@ include("MoiOptimizer/MoiOptimizer.jl")
 using .MoiOptimizer: Optimizer
 
 # ── Public API ────────────────────────────────────────────────────────────────
+# Exported: the names the tutorials use. The rest of the API is declared public
+# and reached as `Vertigo.x`.
 
 # DML (Decomposition Modeling Language)
-export @dantzig_wolfe, dantzig_wolfe_decomposition
-export dantzig_wolfe_subproblem, dantzig_wolfe_master, dantzig_wolfe_setup
+export @dantzig_wolfe
+public dantzig_wolfe_decomposition
+public dantzig_wolfe_subproblem, dantzig_wolfe_master, dantzig_wolfe_setup
 export identical
 
 # Decomposition builder
-export PricingSubproblemId
-export DWReformulation, DWReformulationBuilder
-export add_subproblem!, add_sp_variable!, add_coupling_coefficient!
-export add_setup_variable!
-export add_mapping!, add_pure_master_variable!, add_pure_master_coupling!
-export add_pure_master_mapping!
-export add_coupling_constraint!, build
+public PricingSubproblemId
+public DWReformulation, DWReformulationBuilder
+public add_subproblem!, add_sp_variable!, add_coupling_coefficient!
+public add_setup_variable!
+public add_mapping!, add_pure_master_variable!, add_pure_master_coupling!
+public add_pure_master_mapping!
+public add_coupling_constraint!, build
 
 # MOI type wrappers
-export TaggedCI, with_typed_ci
+public TaggedCI, with_typed_ci
 
 # Data structures
-export ColumnPool
+public ColumnPool
 
 # Context and solver entry point
-export ColGenConfig, ColGenWorkspace, ColGenLoggerWorkspace
-export run_col_gen, run_column_generation, ColGenOutput
-export ColGenStatus, optimal, master_infeasible, subproblem_infeasible, iteration_limit, ip_pruned, time_limit, master_unbounded, weak_dual_bound
-export WentgesSmoothing, NoStabilization
+export ColGenConfig
+public ColGenWorkspace, ColGenLoggerWorkspace
+public run_col_gen, run_column_generation, ColGenOutput
+public ColGenStatus, optimal, master_infeasible, subproblem_infeasible, iteration_limit, ip_pruned, time_limit, master_unbounded, weak_dual_bound
+public WentgesSmoothing, NoStabilization
 
 # Pricers
 export set_pricer!, KnapsackPricer
-export OracleQuery, OracleAnswer
+export OracleAnswer
+public OracleQuery
 
 # Decomposition interface query functions
-export subproblem_ids, subproblem_variables, subproblem_fixed_cost, convexity_bounds
-export subproblem_variable_is_integer
-export has_setup_variable
-export coupling_constraints, is_minimization, original_cost, coupling_coefficients
-export pure_master_variables, pure_master_cost, pure_master_bounds
-export nonzero_entries, solution_value, subproblem_id
-export has_column, record_column!, columns, columns_for_subproblem
-export column_sp_id, column_original_cost, pricing_objective_value
+export subproblem_ids
+public subproblem_variables, subproblem_fixed_cost, convexity_bounds
+public subproblem_variable_is_integer
+public has_setup_variable
+public coupling_constraints, is_minimization, original_cost, coupling_coefficients
+public pure_master_variables, pure_master_cost, pure_master_bounds
+public nonzero_entries, solution_value, subproblem_id
+export columns
+public has_column, record_column!, columns_for_subproblem
+export column_sp_id
+public column_original_cost, pricing_objective_value
 export column_nonzero_entries
 
 # MOI model accessors on DWReformulation
-export master_model, sp_model, sp_models, set_models!
-export convexity_ub_ci, convexity_lb_ci
-export has_convexity_ub, has_convexity_lb
-export convexity_ub_pairs, convexity_lb_pairs
+public master_model, sp_model, sp_models, set_models!
+public convexity_ub_ci, convexity_lb_ci
+public has_convexity_ub, has_convexity_lb
+public convexity_ub_pairs, convexity_lb_pairs
 
 # Branch-and-price
-export BPEvaluator, BPOutput, BPStatus
-export BranchCutPriceConfig, BranchCutPriceWorkspace
-export run_branch_and_price
-export TreeSearchLoggerContext
+public BPEvaluator, BPOutput, BPStatus
+export BranchCutPriceConfig
+public BranchCutPriceWorkspace
+public run_branch_and_price
+public TreeSearchLoggerContext
 
 # Robust cut separation
-export AbstractCutSeparator, SeparatedCut, separate, CustomCutSeparator
+export SeparatedCut, CustomCutSeparator
+public AbstractCutSeparator, separate
 
 end # module Vertigo

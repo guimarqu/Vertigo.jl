@@ -13,6 +13,18 @@ using ZipFile
 const MOI = MathOptInterface
 
 using Vertigo
+# Not exported, unlike the names of the tutorials.
+using Vertigo: PricingSubproblemId, DWReformulation, DWReformulationBuilder,
+    add_subproblem!, add_sp_variable!, add_coupling_coefficient!,
+    add_setup_variable!, add_mapping!, add_pure_master_variable!,
+    add_pure_master_coupling!, add_coupling_constraint!, build, TaggedCI,
+    with_typed_ci, ColumnPool, ColGenWorkspace, ColGenLoggerWorkspace,
+    run_col_gen, run_column_generation, optimal, master_infeasible,
+    subproblem_infeasible, iteration_limit, ip_pruned, time_limit,
+    master_unbounded, weak_dual_bound, subproblem_variables,
+    has_setup_variable, solution_value, column_original_cost, master_model,
+    sp_models, set_models!, BPEvaluator, BranchCutPriceWorkspace,
+    run_branch_and_price
 using Vertigo.Branching: MultiPhaseStrongBranching, CGProbePhase
 
 include("gap_decomposition.jl")
