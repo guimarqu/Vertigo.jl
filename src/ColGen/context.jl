@@ -768,6 +768,7 @@ struct ColGenPhaseOutput
     nb_iterations::Int
     has_artificial_vars::Bool   # condition A: art vars active in solution
     colgen_converged::Bool      # condition D: CG has converged
+    no_column_added::Bool       # by the last iteration
     subproblem_infeasible::Bool
     ip_pruned::Bool
     master_lp_primal_sol::Union{Nothing,MasterPrimalSolution}
@@ -826,8 +827,9 @@ function new_phase_output(
     bounds_meet = _do_bounds_meet(ws, phase, colgen_iter_output, inc_dual_bound)
     subprob_inf = colgen_iter_output.subproblem_infeasible
     is_unbounded = colgen_iter_output.master_unbounded
+    no_column_added = colgen_iter_output.nb_columns_added == 0
     converged   = bounds_meet ||
-        (colgen_iter_output.nb_columns_added == 0 && !subprob_inf && !is_unbounded)
+        (no_column_added && !subprob_inf && !is_unbounded)
     # Read the stored solution, not the master: columns may have been added since
     # the last solve, and some solvers then drop their results. Without a stored
     # solution, the master LP was infeasible and no column was added.
@@ -850,8 +852,8 @@ function new_phase_output(
         ws, inc_dual_bound, ws.ip_primal_bound
     )
     return ColGenPhaseOutput(
-        mlp, inc_dual_bound, iteration, has_art, converged, subprob_inf,
-        ip_pruned_flag, colgen_iter_output.master_lp_primal_sol,
+        mlp, inc_dual_bound, iteration, has_art, converged, no_column_added,
+        subprob_inf, ip_pruned_flag, colgen_iter_output.master_lp_primal_sol,
         proves_unbounded
     )
 end
@@ -1033,9 +1035,7 @@ function new_output(
             p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
         )
     else
-        # Without a solution, Phase 1 did not prove that the master is
-        # infeasible, and Phase 2 found it so: no limit was reached.
-        status = isnothing(p.master_lp_primal_sol) ? weak_dual_bound : iteration_limit
+        status = p.no_column_added ? weak_dual_bound : iteration_limit
         return ColGenOutput(
             status, p.master_lp_obj,
             p.incumbent_dual_bound, ip, p.master_lp_primal_sol, is_min
