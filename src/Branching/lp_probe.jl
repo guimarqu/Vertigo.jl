@@ -7,29 +7,10 @@
 # ────────────────────────────────────────────────────────────────────────────────────────
 
 """
-    solve_master_lp_only!(backend) -> (obj_value, is_infeasible)
-
-Solve the master LP and return the objective value and infeasibility flag.
-
-Returns `(nothing, true)` if the LP is infeasible or infeasible/unbounded,
-otherwise returns `(MOI.ObjectiveValue(backend), false)`.
-"""
-function solve_master_lp_only!(backend)
-    status = ColGen.solve_master_lp!(backend)
-    if status == MOI.INFEASIBLE || status == MOI.INFEASIBLE_OR_UNBOUNDED
-        return (nothing, true)
-    end
-    obj = MOI.get(backend, MOI.ObjectiveValue())
-    return (obj, false)
-end
-
-"""
     _run_one_lp_direction(space, candidate, set) -> SBProbeResult
 
 Add a branching constraint for `candidate` with `set`, solve the master LP only,
 remove the constraint, and return an `SBProbeResult`.
-
-The constraint is always removed in a `finally` block.
 """
 function _run_one_lp_direction(space, candidate, set)
     ws = space.ws
@@ -42,12 +23,12 @@ function _run_one_lp_direction(space, candidate, set)
         backend, ws, terms, set, candidate.orig_var
     )
 
-    try
-        obj, is_inf = solve_master_lp_only!(backend)
-        return SBProbeResult(obj, obj, is_inf)
-    finally
-        remove_branching_constraint!(backend, ws, ci)
-    end
+    status = ColGen.solve_master_lp!(backend)
+    is_inf = status == MOI.INFEASIBLE || status == MOI.INFEASIBLE_OR_UNBOUNDED
+    # Read before removing the constraint, which can invalidate the solution.
+    obj = is_inf ? nothing : MOI.get(backend, MOI.ObjectiveValue())
+    remove_branching_constraint!(backend, ws, ci)
+    return SBProbeResult(obj, obj, is_inf)
 end
 
 """
