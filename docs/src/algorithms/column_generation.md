@@ -225,7 +225,10 @@ When that point yields no improving column at the true duals — a
 Each subproblem solves ``\min_{x \in X^k} (c^k - \pi^\top A^k)\, x``, by
 default with the solver given to [`Vertigo.Optimizer`](@ref). Each returns its best solution,
 which becomes a candidate column, and its optimal value, which feeds the
-dual bound. A subproblem can be priced by your own algorithm instead of a
+dual bound. HiGHS stops within a relative gap of ``10^{-4}`` by default: unless you
+set `mip_rel_gap` or `mip_abs_gap`, Vertigo sets them to 0 so that this bound is
+exact. With another solver, set its gap to 0 yourself.
+A subproblem can be priced by your own algorithm instead of a
 solver, with `set_pricer!`: see the tutorial
 [Pricing with your own algorithm](../generated/05_custom_pricer.md).
 

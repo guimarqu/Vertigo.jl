@@ -94,9 +94,10 @@ A node is closed, and no child is created, when:
 
 - its master is infeasible, or a subproblem is, or its column generation
   stopped because the bound reached the incumbent
-- its bound reaches the incumbent: ``z_{DB} \ge z_{IP} - 10^{-6}`` in
-  minimisation, the tolerance `tol`; with an
+- its bound reaches the incumbent: ``z_{DB} \ge z_{IP} - 10^{-6}
+  \max(1, |z_{IP}|)`` in minimisation, with the tolerance `tol`; with an
   [integer objective](@ref "Integer objective"), the bound is rounded first
+  and the tolerance is absolute
 - column generation met an integer solution that improves the incumbent and
   closes the gap of the node
 

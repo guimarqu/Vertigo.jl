@@ -20,7 +20,10 @@ Cheap to construct, copy, and compare.
   with that level (default: `0`).
 - `strategy`: Tree search strategy (default: `DepthFirstStrategy()`).
 - `node_limit::Int`: Maximum nodes to explore (default: 10000).
-- `tol::Float64`: Numerical tolerance (default: 1e-6).
+- `tol::Float64`: Numerical tolerance (default: 1e-6). A node is closed when
+  its bound is within `tol` of the incumbent, relative to the value of the
+  incumbent when that value is above 1. With an integer objective, the bounds
+  are rounded and the tolerance is absolute.
 - `rmp_time_limit::Float64`: Time limit in seconds for restricted master
   IP heuristic, each time it runs (default: 60.0).
 - `rmp_time_ratio::Float64`: Time limit of each run of that heuristic, as a

@@ -206,6 +206,7 @@ function ColGenWorkspace(
     config::ColGenConfig
 )
     _claim_for_workspace!(decomp)
+    foreach(_choose_exact_pricing!, values(sp_models(decomp)))
     return ColGenWorkspace(
         decomp, pool,
         eq_art_vars, leq_art_vars, geq_art_vars,
@@ -340,6 +341,10 @@ function deduce_integer_objective!(ws::ColGenWorkspace, config::ColGenConfig)
     end
     return
 end
+
+# Whether every integer solution has an integer objective value: the bounds are
+# then rounded.
+has_rounded_bounds(ws::ColGenWorkspace) = ws.integer_objective
 
 """
     tightest_bound(ws, bound) -> Float64
