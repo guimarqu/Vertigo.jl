@@ -46,10 +46,10 @@ optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
 set_optimizer(model, optimizer)
 optimize!(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">    NODE   DEPTH   STATUS       BEST DB      INCUMBENT    GAP (%)   CUTS   TIME (s)
   ------   -----   -------   -----------   -----------   --------   ----   --------
-       1       0   FEASBL   1.36000e+03   1.36000e+03      0.00%      0       6.77
+       1       0   FEASBL   1.36000e+03   1.36000e+03      0.00%      0       8.02
 
 [STATUS] :: Optimal solution found.
-[RESULT] :: Incumbent: 1.360e+03 | Dual: 1.360e+03 | Gap:    0.00% | Nodes: 1 | Cuts: 0 | Time: 7.0s</code></pre><p>Each node runs column generation with the columns of the nodes before it, then, if it cannot be closed, tries to build an integer solution from its columns and branches on a fractional variable <code>x[k, t]</code>. The number of nodes varies from one run to the next.</p><p>The result:</p><pre><code class="language-julia hljs">solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
+[RESULT] :: Incumbent: 1.360e+03 | Dual: 1.360e+03 | Gap:    0.00% | Nodes: 1 | Cuts: 0 | Time: 8.2s</code></pre><p>Each node runs column generation with the columns of the nodes before it, then, if it cannot be closed, tries to build an integer solution from its columns and branches on a fractional variable <code>x[k, t]</code>. The number of nodes varies from one run to the next.</p><p>The result:</p><pre><code class="language-julia hljs">solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
 ├ solver_name          : Vertigo
 ├ Termination
 │ ├ termination_status : OPTIMAL

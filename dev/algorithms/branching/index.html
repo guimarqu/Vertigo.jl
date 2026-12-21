@@ -13,11 +13,11 @@ optimize!(model)</code></pre><pre class="documenter-example-output"><code class=
 **** Local DB = -1e+12, global bounds : [ -1e+12 , N/A ], TIME = 0h0m0s3t
 **** 1 open nodes, 0 columns (0 active), 0 cuts
 ********************************************************************************
-**** Node 1 done (FEASBL) -- DB = 1360.0, Inc = 1360.0, Gap =    0.00%, TIME = 0h0m6s97t
+**** Node 1 done (FEASBL) -- DB = 1360.0, Inc = 1360.0, Gap =    0.00%, TIME = 0h0m8s21t
 
 ********************************************************************************
 **** Optimal solution found.
-**** DB = 1360.0, Inc = 1360.0, Gap =    0.00%, Nodes = 1, Cuts = 0, TIME = 0h0m7s12t
+**** DB = 1360.0, Inc = 1360.0, Gap =    0.00%, Nodes = 1, Cuts = 0, TIME = 0h0m8s38t
 ********************************************************************************</code></pre><details class="admonition is-details" id="The-model-(VertigoDoc.gap_model)-c6d2cf539a8edea3"><summary class="admonition-header">The model (`VertigoDoc.gap_model`)<a class="admonition-anchor" href="#The-model-(VertigoDoc.gap_model)-c6d2cf539a8edea3" title="Permalink"></a></summary><div class="admonition-body"><div class="markdown"><pre><code class="language-julia"># Every task goes to exactly one machine, and the load of a machine stays
 # within its capacity.
 function gap_model&#40;data&#41;
