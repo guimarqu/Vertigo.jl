@@ -17,7 +17,8 @@ function test_cut_separation_after_column_insertion()
             return SeparatedCut{Tuple{Int,Int}}[]
         end)
         space = BranchCutPriceWorkspace(
-            build_gap_decomp(inst), BranchCutPriceConfig(separator=separator)
+            build_gap_decomp(inst),
+            BranchCutPriceConfig(separator=separator, max_cut_rounds=1)
         )
         cg_output = run_column_generation(space.ws)
         @test cg_output.status == Vertigo.ColGen.optimal
@@ -30,6 +31,39 @@ function test_cut_separation_after_column_insertion()
         x = only(separated)
         for t in 1:inst.n_tasks
             @test sum(get(x, (k, t), 0.0) for k in 1:inst.n_machines) ≈ 1.0 atol=1e-6
+        end
+    end
+end
+
+function test_cut_separation_max_cut_rounds()
+    for (max_cut_rounds, separates) in [(0, false), (1, true)]
+        @testset "[cut_separation] max_cut_rounds = $max_cut_rounds" begin
+            model = Model(HiGHS.Optimizer)
+            set_silent(model)
+            @variable(model, x[k in 1:2], Bin)
+            @constraint(model, cover, 2 * x[1] + 2 * x[2] >= 3)
+            @objective(model, Min, 3 * x[1] + 4 * x[2])
+            decomp, _ = @dantzig_wolfe model begin
+                x[k] => subproblem(k)
+                cover => master()
+            end
+            calls = Ref(0)
+            # Both variables are 1 in every integer solution.
+            separator = CustomCutSeparator(function (_values)
+                calls[] += 1
+                cut = Dict(x[1] => 1.0, x[2] => 1.0)
+                return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(2.0))]
+            end)
+            space = BranchCutPriceWorkspace(
+                decomp, BranchCutPriceConfig(; separator, max_cut_rounds)
+            )
+
+            output = run_branch_and_price(space)
+
+            @test output.status == Vertigo.OPTIMAL
+            @test output.incumbent.obj_value ≈ 7.0 atol=1e-6
+            @test (calls[] > 0) == separates
+            @test (space.total_cuts_separated > 0) == separates
         end
     end
 end
@@ -98,6 +132,7 @@ end
 
 function test_cut_separation()
     test_cut_separation_after_column_insertion()
+    test_cut_separation_max_cut_rounds()
     test_cut_separation_pure_master_variable()
     test_cut_separation_setup_variable()
 end
