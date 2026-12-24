@@ -146,6 +146,7 @@ Inputs:
 """
 function pure_master_bounds end
 function pure_master_is_integer end
+function mapped_pure_master_variables end
 function integer_pure_master_variables end
 function pure_master_coupling_coefficients end
 

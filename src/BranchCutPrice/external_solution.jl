@@ -266,10 +266,7 @@ end
 function _run_primal_heuristic!(
     space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput
 )
-    values = ColGen.master_lp_primal_values(cg_output)
-    x = project_to_original(
-        bp_decomp(space.ws), bp_pool(space.ws), var -> get(values, var, 0.0)
-    )
+    x = _original_values(space, ColGen.master_lp_primal_values(cg_output))
     solution = space.primal_heuristic(x)
     if !isnothing(solution)
         _add_external_solution!(space, solution)

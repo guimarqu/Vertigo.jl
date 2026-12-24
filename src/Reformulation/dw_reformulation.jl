@@ -109,6 +109,19 @@ pure_master_bounds(::DWReformulation, pmv::PureMasterVariableData) = (pmv.lb, pm
 pure_master_is_integer(::DWReformulation, pmv::PureMasterVariableData) = pmv.is_integer
 
 """
+    mapped_pure_master_variables(decomp) -> Vector{Pair}
+
+Return the `original variable => pure master variable data` pairs, in the order
+of [`pure_master_variables`](@ref). A pure master variable that no original
+variable is mapped to is left out.
+"""
+function mapped_pure_master_variables(d::DWReformulation)
+    # The order of the mapping depends on hashes, hence on memory addresses.
+    orig_vars = Dict(y_id => orig_var for (orig_var, y_id) in d.pure_master_mapping)
+    return [orig_vars[y.id] => y for y in d.pure_master_vars if haskey(orig_vars, y.id)]
+end
+
+"""
     integer_pure_master_variables(decomp) -> Vector{Pair}
 
 Return the `original variable => master variable` pairs of the integer pure
@@ -116,11 +129,9 @@ master variables, in the order of [`pure_master_variables`](@ref). One that no
 original variable is mapped to is left out.
 """
 function integer_pure_master_variables(d::DWReformulation)
-    # The order of the mapping depends on hashes, hence on memory addresses.
-    orig_vars = Dict(y_id => orig_var for (orig_var, y_id) in d.pure_master_mapping)
     return [
-        orig_vars[y.id] => y.id for y in d.pure_master_vars
-        if y.is_integer && haskey(orig_vars, y.id)
+        orig_var => y.id for (orig_var, y) in mapped_pure_master_variables(d)
+        if y.is_integer
     ]
 end
 
