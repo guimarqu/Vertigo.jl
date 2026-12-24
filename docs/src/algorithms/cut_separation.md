@@ -75,8 +75,9 @@ function in a `CustomCutSeparator` and pass it as `separator` in
 by default, which turns separation off. The separator must return valid
 inequalities: Vertigo does not check them.
 
-A cut must contain only subproblem variables, including setup variables. A cut
-that contains a pure master variable throws an `ArgumentError`.
+A cut can contain any variable of your model: those of the subproblems, setup
+variables included, and the pure master variables. A cut that contains another
+variable throws an `ArgumentError`.
 
 ## When the rounds stop
 
