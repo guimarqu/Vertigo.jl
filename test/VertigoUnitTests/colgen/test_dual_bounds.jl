@@ -80,6 +80,32 @@ function test_colgen_dual_bound_pure_master_phase1()
     end
 end
 
+function test_colgen_dual_bound_pure_master_in_cut()
+    @testset "[dual_bounds] pure master variable in a robust cut" begin
+        decomp = build_pure_master_y_decomp(
+            y -> (set_lower_bound(y, 0); set_upper_bound(y, 7); set_integer(y))
+        )
+        orig_y, y_id = only(integer_pure_master_variables(decomp))
+        ws = ColGenWorkspace(decomp, ColGenConfig())
+        cut_row = MOI.add_constraint(
+            master_model(decomp), 2.0 * y_id, MOI.LessThan(4.0)
+        )
+        push!(ws.robust_cuts,
+            Vertigo.ColGen.ActiveRobustCut(TaggedCI(cut_row), Dict(orig_y => 2.0)))
+        duals = Dict{TaggedCI,Float64}(
+            row => 2.0 for (row, _) in coupling_constraints(decomp)
+        )
+        duals[TaggedCI(cut_row)] = -1.5
+        # Dual objective: 2 × 1 for each of the three `assign`, minus 1.5 × 4.
+        dual_sol = MasterDualSolution(DualMoiSolution(0.0, duals), TaggedCI[])
+        sps_db = Dict(sp_id => 0.0 for sp_id in subproblem_ids(decomp))
+
+        # The reduced cost of y is 3 - 3 × 2 + 2 × 1.5 = 0. Without the cut it
+        # would be -3, and y at 7 would lower the bound by 21.
+        @test compute_dual_bound(ws, Phase2(), sps_db, dual_sol) ≈ 0.0 atol=1e-10
+    end
+end
+
 function test_colgen_dual_bound_branched_pure_master()
     @testset "[dual_bounds] pure master variable with an active branching constraint" begin
         decomp = build_pure_master_y_decomp(

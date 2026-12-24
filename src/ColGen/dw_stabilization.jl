@@ -325,8 +325,9 @@ end
 
 function _subtract_pure_master_activity!(g, ws::ColGenWorkspace, phase, sep_dual_sol)
     decomp = ws.decomp
+    row_entries = _pure_master_row_entries(ws)
     for y_var in pure_master_variables(decomp)
-        entries = _pure_master_row_entries(ws, y_var)
+        entries = row_entries[y_var.id]
         rc_y = _objective_cost(phase, pure_master_cost(decomp, y_var))
         for entry in entries
             rc_y -= entry.coefficient * _dual_value(sep_dual_sol, entry.constraint_id)

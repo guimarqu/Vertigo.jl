@@ -6,9 +6,10 @@
     _build_cut_saf(decomp, pool, master, cut)
 
 Build a `MOI.ScalarAffineFunction` for a robust cut over the
-columns currently in `pool`. Each column's coefficient is the
-inner product of the cut's original-variable coefficients with
-the column's subproblem solution.
+columns currently in `pool` and the pure master variables. Each
+column's coefficient is the inner product of the cut's
+original-variable coefficients with the column's subproblem
+solution. A pure master variable keeps its coefficient in the cut.
 """
 function _build_cut_saf(decomp, pool, master, cut)
     terms = MOI.ScalarAffineTerm{Float64}[]
@@ -28,6 +29,12 @@ function _build_cut_saf(decomp, pool, master, cut)
             push!(terms, MOI.ScalarAffineTerm(coeff, col_var))
         end
     end
+    for (orig_var, y) in mapped_pure_master_variables(decomp)
+        coeff = get(cut.coefficients, orig_var, 0.0)
+        if !iszero(coeff)
+            push!(terms, MOI.ScalarAffineTerm(coeff, y.id))
+        end
+    end
     return MOI.ScalarAffineFunction(terms, 0.0)
 end
 
@@ -39,18 +46,18 @@ it in the CG context.
 """
 function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     ws = space.ws
-    # The cut row and the dual bound only know the subproblem variables:
-    # dropping a term would make the cut invalid.
+    decomp = bp_decomp(ws)
+    # Dropping the term of an unknown variable would make the cut invalid.
     for (orig_var, coefficient) in cut.coefficients
-        if !iszero(coefficient) && isnothing(mapped_subproblem_var(bp_decomp(ws), orig_var))
+        if !iszero(coefficient) && isnothing(mapped_subproblem_var(decomp, orig_var)) &&
+                isnothing(mapped_pure_master_var(decomp, orig_var))
             throw(ArgumentError(
-                "A cut contains $orig_var, which is not a subproblem variable. " *
-                "Cuts on pure master variables are not supported."
+                "A cut contains $orig_var, which is not a variable of the decomposition."
             ))
         end
     end
     saf = _build_cut_saf(
-        bp_decomp(ws), bp_pool(ws), space.backend, cut
+        decomp, bp_pool(ws), space.backend, cut
     )
     ci = MOI.add_constraint(space.backend, saf, cut.set)
     tagged = TaggedCI(ci)

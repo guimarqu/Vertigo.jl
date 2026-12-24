@@ -69,7 +69,7 @@ function test_cut_separation_max_cut_rounds()
 end
 
 function test_cut_separation_pure_master_variable()
-    @testset "[cut_separation] a cut on a pure master variable is rejected" begin
+    @testset "[cut_separation] a cut on a pure master variable" begin
         model = Model(HiGHS.Optimizer)
         set_silent(model)
         @variable(model, x[k in 1:1], Bin)
@@ -85,7 +85,18 @@ function test_cut_separation_pure_master_variable()
         cut = SeparatedCut{VariableRef}(
             Dict(x[1] => 1.0, w => 1.0), MOI.GreaterThan(1.0)
         )
-        @test_throws ["A cut contains w", "not supported"] _add_robust_cut!(space, cut)
+        cut_row = _add_robust_cut!(space, cut)
+
+        # No column yet: `w` is the only term.
+        row = with_typed_ci(
+            ci -> MOI.get(space.backend, MOI.ConstraintFunction(), ci), cut_row
+        )
+        _, y = only(Vertigo.Reformulation.mapped_pure_master_variables(decomp))
+        @test only(row.terms) == MOI.ScalarAffineTerm(1.0, y.id)
+
+        @variable(Model(), other)
+        unknown = SeparatedCut{VariableRef}(Dict(other => 1.0), MOI.GreaterThan(1.0))
+        @test_throws "not a variable of the decomposition" _add_robust_cut!(space, unknown)
     end
 end
 

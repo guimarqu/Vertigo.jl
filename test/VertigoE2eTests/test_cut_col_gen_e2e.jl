@@ -144,11 +144,57 @@ function test_fenchel_cut_gap()
     end
 end
 
+# ── E2e test: cut that contains a pure master variable ──────────
+
+function test_pure_master_cut()
+    for sense in (MOI.MIN_SENSE, MOI.MAX_SENSE), smoothing_alpha in (0.0, 0.5)
+        @testset "[bcp+cuts] pure master cut, $sense, smoothing $smoothing_alpha" begin
+            # Issue #229. The root LP takes x = 2/3, of cost 2. The cut
+            # x + w >= 1 is valid, since x = w = 0 does not satisfy `cover`,
+            # and brings the LP to the optimum: w = 1, of cost 2.5.
+            sign = sense == MOI.MIN_SENSE ? 1 : -1
+            model = Model(HiGHS.Optimizer)
+            set_silent(model)
+            @variable(model, x[k in 1:1], Bin)
+            @variable(model, w, Bin)
+            @constraint(model, cover, 3 * x[1] + 2 * w >= 2)
+            @objective(model, sense, sign * (3 * x[1] + 2.5 * w))
+            decomp, _ = @dantzig_wolfe model begin
+                x[k] => subproblem(k)
+                w => master()
+                cover => master()
+            end
+            nb_cuts = Ref(0)
+            separator = CustomCutSeparator(function (values)
+                if get(values, x[1], 0.0) + values[w] >= 1 - 1e-6
+                    return SeparatedCut{VariableRef}[]
+                end
+                nb_cuts[] += 1
+                cut = Dict(x[1] => 1.0, w => 1.0)
+                return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(1.0))]
+            end)
+            config = BranchCutPriceConfig(;
+                separator, max_cut_rounds = 5, min_gap_improvement = 0.0,
+                rmp_heuristic = false, colgen = ColGenConfig(; smoothing_alpha)
+            )
+
+            output = run_branch_and_price(BranchCutPriceWorkspace(decomp, config))
+
+            @test output.status == Vertigo.OPTIMAL
+            @test output.incumbent.obj_value ≈ sign * 2.5 atol=1e-6
+            @test output.best_dual_bound ≈ sign * 2.5 atol=1e-4
+            @test output.root_lp_value ≈ sign * 2.5 atol=1e-6
+            @test nb_cuts[] == 1
+        end
+    end
+end
+
 # ── Wrapper ──────────────────────────────────────────────────────
 
 function test_cut_col_gen_e2e()
     @testset "[bcp+cuts] Fenchel cut integration" begin
         test_fenchel_separation()
         test_fenchel_cut_gap()
+        test_pure_master_cut()
     end
 end
