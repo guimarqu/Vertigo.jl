@@ -195,7 +195,7 @@ function TreeSearch.evaluate!(
 
     _rebuild_branching_constraints!(space)
 
-    # First CG + cut separation (unconditional)
+    # First CG + cut separation
     cg_output = _run_node_column_generation!(space)
     nb_cuts = _separate_and_add_cuts!(space, cg_output)
     lp = _master_lp_obj(cg_output)

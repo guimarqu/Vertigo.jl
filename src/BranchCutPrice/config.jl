@@ -55,7 +55,7 @@ Cheap to construct, copy, and compare.
   `ArgumentError`.
 - `separator`: Robust cut separator (default: `nothing`).
 - `max_cut_rounds::Int`: Maximum cut separation rounds per node
-  (default: 0).
+  (default: 0, the separator is never called).
 - `min_gap_improvement::Float64`: Minimum relative gap improvement to
   continue cut rounds (default: 0.01).
 - `time_limit::Float64`: Wall-clock limit in seconds of the whole search
