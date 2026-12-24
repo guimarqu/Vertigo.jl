@@ -61,6 +61,21 @@ function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     return tagged
 end
 
+# The master LP solution in the original variables, those of the master included:
+# what a separator and a primal heuristic receive.
+function _original_values(
+    space::BranchCutPriceWorkspace, primal_values::Dict{MOI.VariableIndex,Float64}
+)
+    decomp = bp_decomp(space.ws)
+    x = project_to_original(
+        decomp, bp_pool(space.ws), var -> get(primal_values, var, 0.0)
+    )
+    for (orig_var, y) in mapped_pure_master_variables(decomp)
+        x[orig_var] = get(primal_values, y.id, 0.0)
+    end
+    return x
+end
+
 """
     _separate_and_add_cuts!(space, cg_output) -> Int
 
@@ -74,17 +89,11 @@ function _separate_and_add_cuts!(
     space.cutcolgen_ctx.max_rounds == 0 && return 0
     _has_no_more_columns(cg_output.status) || return 0
     isnothing(cg_output.master_lp_primal_sol) && return 0
-    decomp = bp_decomp(space.ws)
-    pool = bp_pool(space.ws)
     # Column generation can stop right after adding columns to the master. The
     # last solution then has no value for them, and reading it throws a
     # BoundsError. HiGHS still reports OPTIMAL, so always solve again.
     ColGen.solve_master_lp!(space.backend)
-    primal_cache = get_primal_solution(space.backend)
-    x = project_to_original(
-        decomp, pool,
-        v -> get(primal_cache, v, 0.0)
-    )
+    x = _original_values(space, get_primal_solution(space.backend))
     cuts = separate(space.separator, x)
     for cut in cuts
         _add_robust_cut!(space, cut)

@@ -61,7 +61,7 @@ Such cuts are called *robust*.
 ## What the separator receives
 
 A dictionary from each original variable to its value in the current master
-solution, recovered from the columns. With `@dantzig_wolfe`, the keys are
+solution. With `@dantzig_wolfe`, the keys are
 the `VariableRef`s of your JuMP model, so `values[y[k]]` reads the value of
 `y[k]`. A variable at zero may be absent: read it with `get(values, v, 0.0)`.
 

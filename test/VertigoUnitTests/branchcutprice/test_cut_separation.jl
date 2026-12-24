@@ -89,6 +89,44 @@ function test_cut_separation_pure_master_variable()
     end
 end
 
+function test_original_values_pure_master_variable()
+    @testset "[cut_separation] separator and heuristic receive the pure master variables" begin
+        # `w` costs 1 per unit of `cover` and `x[1]` 1.5: the root LP sets `w`
+        # to its upper bound 3, and `x[1]` to (4.5 - 3) / 2 = 0.75.
+        model = Model(HiGHS.Optimizer)
+        set_silent(model)
+        @variable(model, x[k in 1:2], Bin)
+        @variable(model, 0 <= w <= 3)
+        @constraint(model, cover, 2 * x[1] + 2 * x[2] + w >= 4.5)
+        @objective(model, Min, 3 * x[1] + 4 * x[2] + w)
+        decomp, _ = @dantzig_wolfe model begin
+            x[k] => subproblem(k)
+            w => master()
+            cover => master()
+        end
+        separated = []
+        separator = CustomCutSeparator(function (values)
+            push!(separated, values)
+            return SeparatedCut{VariableRef}[]
+        end)
+        received = []
+        primal_heuristic = function (values)
+            push!(received, values)
+            return nothing
+        end
+        config = BranchCutPriceConfig(;
+            separator, primal_heuristic, max_cut_rounds = 1, node_limit = 1
+        )
+
+        run_branch_and_price(BranchCutPriceWorkspace(decomp, config))
+
+        for values in (only(separated), only(received))
+            @test values[w] ≈ 3.0 atol=1e-6
+            @test values[x[1]] ≈ 0.75 atol=1e-6
+        end
+    end
+end
+
 function test_cut_separation_setup_variable()
     @testset "[cut_separation] a cut on a setup variable" begin
         # Three items, two per bin: the master LP uses 3/2 bins, and rounding
@@ -134,5 +172,6 @@ function test_cut_separation()
     test_cut_separation_after_column_insertion()
     test_cut_separation_max_cut_rounds()
     test_cut_separation_pure_master_variable()
+    test_original_values_pure_master_variable()
     test_cut_separation_setup_variable()
 end
