@@ -60,24 +60,89 @@ Such cuts are called *robust*.
 
 ## What the separator receives
 
-A dictionary from each original variable to its value in the current master
-solution. With `@dantzig_wolfe`, the keys are
-the `VariableRef`s of your JuMP model, so `values[y[k]]` reads the value of
-`y[k]`. A variable at zero may be absent: read it with `get(values, v, 0.0)`.
+Two arguments, `separator(values, node)`:
+
+- `values`: a dictionary from each original variable to its value in the
+  current master solution. With `@dantzig_wolfe`, the keys are the
+  `VariableRef`s of your JuMP model, so `values[y[k]]` reads the value of
+  `y[k]`. A variable at zero may be absent: read it with `get(values, v, 0.0)`.
+- `node`: the [`Vertigo.SeparationNode`](@ref) being separated, with its depth,
+  its number and its branching constraints. To separate at the root only, return
+  no cut when `node.depth > 0`.
 
 ## What the separator returns
 
 A vector of cuts, each a `SeparatedCut`: a dictionary from your
 variables to coefficients, and an `MOI.GreaterThan`, `MOI.LessThan` or
-`MOI.EqualTo` set. An empty vector says that no cut is violated. Wrap the
-function in a `CustomCutSeparator` and pass it as `separator` in
-[`BranchCutPriceConfig`](@ref), with `max_cut_rounds` above zero: it is 0
-by default, which turns separation off. The separator must return valid
-inequalities: Vertigo does not check them.
+`MOI.EqualTo` set. An empty vector says that no cut is violated. Pass the
+function as `separator` in [`BranchCutPriceConfig`](@ref), with
+`max_cut_rounds` above zero: it is 0 by default, which turns separation off.
+
+The cuts must be valid for the whole problem, not only below `node`: a cut
+stays in the master until the end of the search. So do not use the branching
+constraints of the node to derive a cut: it could remove the optimum, which may
+be in another branch. Vertigo does not check it, and would report a worse
+solution as optimal.
 
 A cut can contain any variable of your model: those of the subproblems, setup
 variables included, and the pure master variables. A cut that contains another
 variable throws an `ArgumentError`.
+
+## With or without a state
+
+A separator is anything that can be called with the two arguments. Vertigo
+treats all of them the same way; what changes is what you keep between two
+calls.
+
+**Without a state**, a function is enough: the cuts depend only on the
+arguments and on the data of the problem. Choose it when the cuts are quick to
+compute from scratch. This one looks for machines that are too small to hold
+all the tasks, the most open ones first; one of the other machines must then be
+open:
+
+```@example cuts
+function cover_separator(y, capacity, total_weight)
+    return function (values, _node)
+        ȳ = [get(values, y[k], 0.0) for k in eachindex(capacity)]
+        held = 0.0
+        others = Int[]
+        for k in sortperm(ȳ; rev = true)
+            if held + capacity[k] < total_weight
+                held += capacity[k]
+            else
+                push!(others, k)
+            end
+        end
+        if sum(ȳ[others]) >= 1 - 1e-6
+            return SeparatedCut{VariableRef}[]
+        end
+        return [SeparatedCut{VariableRef}(Dict(y[k] => 1.0 for k in others), MOI.GreaterThan(1.0))]
+    end
+end
+
+@variable(Model(), y[1:3])
+separator = cover_separator(y, [5, 4, 3], 8)
+root = Vertigo.SeparationNode{VariableRef}(0, 1, [])
+cut = only(separator(Dict(y[1] => 1.0, y[2] => 0.5), root))
+@assert cut.coefficients == Dict(y[2] => 1.0, y[3] => 1.0) # hide
+cut.coefficients
+```
+
+The first machine holds 5 of the 8 units of weight, so machine 2 or 3 must be
+open: the cut is ``y_2 + y_3 \ge 1``, and the point has only 0.5.
+
+**With a state**, the separator keeps something from one call to the next, such
+as a separation problem that is built once, or a pool of cuts. A callable struct
+shows this state in its fields: see [A separator with a state](@ref). A function
+can also hold a state, when it captures an object that it changes, like the
+separation LP of the [example](@ref "Example: machines that must hold every task")
+below. Two rules then apply:
+
+- The state lives for the whole search: the same object is called at every
+  node, and the search jumps between branches
+- The state belongs to one model, because it holds its variables. Build a new
+  separator for each model: a cut on the variables of another one throws an
+  `ArgumentError`
 
 ## When the rounds stop
 
@@ -138,7 +203,7 @@ function capacity_separator(y)
     set_silent(separation)
     @variable(separation, ψ[machines] >= 0)
     @constraint(separation, [h in H], sum(ψ[k] * h[k] for k in machines) >= 1)
-    return CustomCutSeparator() do values
+    return function (values, _node)
         ȳ = [get(values, y[k], 0.0) for k in machines]
         @objective(separation, Min, sum(ȳ[k] * ψ[k] for k in machines))
         optimize!(separation)
@@ -185,7 +250,7 @@ goes on to solve it, and shows what the tree costs without them.
 
 | Setting | Step |
 |:---|:---|
-| `separator` | [What the separator returns](@ref) |
+| `separator` | [What the separator receives](@ref), [What the separator returns](@ref) |
 | `max_cut_rounds`, `min_gap_improvement` | [When the rounds stop](@ref) |
 
 All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
@@ -194,7 +259,5 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 
 - Only robust cuts: a cut is linear in the original variables. Cuts on the
   columns themselves (such as subset-row cuts) are not supported.
-- Cuts are separated at every node; there is no setting to separate at the
-  root only.
 - The separator sees the master solution in your variables only: it cannot
   read the columns.

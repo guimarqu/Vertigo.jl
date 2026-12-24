@@ -3,14 +3,6 @@
 # SPDX-License-Identifier: MIT
 
 """
-    AbstractCutSeparator
-
-Interface for robust cut separators. Implement `separate(s, x)` to
-return a vector of `SeparatedCut` from a fractional solution `x`.
-"""
-abstract type AbstractCutSeparator end
-
-"""
     SeparatedCut{X}
 
 A robust cut expressed as a linear function of original variables.
@@ -30,23 +22,20 @@ struct SeparatedCut{X}
 end
 
 """
-    separate(separator, x) -> Vector{SeparatedCut{X}}
+    SeparationNode{X}
 
-Separate robust cuts violated by the fractional solution `x`.
-`x` is an `OrderedDict{X,Float64}` mapping original variables to values.
-"""
-function separate end
-
-"""
-    CustomCutSeparator <: AbstractCutSeparator
-
-Wraps a user callback for cut separation.
+The node of the search tree where a separator is called: the second argument
+that a separator receives.
 
 # Fields
-- `callback`: function `(x::OrderedDict{X,Float64}) -> Vector{SeparatedCut{X}}`.
+- `depth`: depth in the tree, 0 at the root.
+- `number`: position in the order of exploration, 1 at the root.
+- `branching`: the branching constraints of the node and of its ancestors, the
+  oldest first, as `original variable => set` pairs. The set is a `LessThan` or
+  a `GreaterThan`.
 """
-struct CustomCutSeparator <: AbstractCutSeparator
-    callback::Function
+struct SeparationNode{X}
+    depth::Int
+    number::Int
+    branching::Vector{Pair{X,Union{MOI.LessThan{Float64},MOI.GreaterThan{Float64}}}}
 end
-
-separate(s::CustomCutSeparator, x) = s.callback(x)

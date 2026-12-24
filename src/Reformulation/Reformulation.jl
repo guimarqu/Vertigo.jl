@@ -57,7 +57,7 @@ export add_pure_master_mapping!
 export add_coupling_constraint!, build
 
 # Cut separation
-export AbstractCutSeparator, SeparatedCut, separate, CustomCutSeparator
+export SeparatedCut, SeparationNode
 
 # Interface functions
 export original_cost, coupling_coefficients

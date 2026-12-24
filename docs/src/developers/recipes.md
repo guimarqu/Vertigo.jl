@@ -138,17 +138,15 @@ variable with its two convexity rows; `add_pure_master_variable!`,
 `add_pure_master_coupling!` and `add_pure_master_mapping!` declare a pure
 master variable ``y`` with its cost, bounds, integrality and coefficients.
 
-## A separator as a type
+## A separator with a state
 
-**When:** your separator carries state worth naming — a precomputed
-structure, statistics, settings — or several separators share code. For a
-one-off, `CustomCutSeparator` with a function is enough (see
-[Cut separation](@ref)).
+**When:** your separator keeps something from one call to the next: a
+separation LP, a pool of cuts, statistics. Without a state, a function is
+enough (see [Cut separation](@ref)).
 
-**Steps:** subtype `AbstractCutSeparator`, and add a method to
-`Vertigo.separate` that takes the separator and the dictionary of the master
-solution, and returns a vector of `SeparatedCut`s. Why the method: the
-branch-and-price only ever calls `separate(separator, values)`.
+**Steps:** define a struct, and make it callable with the values of the master
+solution and the node. It returns a vector of `SeparatedCut`s. The same object
+is called at every node of the search.
 
 The example separates the capacity cuts of the
 [cut separation](@ref "Example: machines that must hold every task")
@@ -158,7 +156,7 @@ example, and counts its calls:
 include(joinpath(@__DIR__, "..", "VertigoDoc.jl"))
 opening_data = VertigoDoc.opening_costs_data()
 
-mutable struct CapacitySeparator <: Vertigo.AbstractCutSeparator
+mutable struct CapacitySeparator
     y::Any                    # the opening variables of the model
     lp::Model                 # the separation LP, built once
     ψ::Vector{VariableRef}
@@ -176,7 +174,7 @@ function CapacitySeparator(y, data)
     return CapacitySeparator(y, lp, ψ, 0)
 end
 
-function Vertigo.separate(s::CapacitySeparator, values)
+function (s::CapacitySeparator)(values, _node)
     s.calls += 1
     machines = eachindex(s.ψ)
     ȳ = [get(values, s.y[k], 0.0) for k in machines]
