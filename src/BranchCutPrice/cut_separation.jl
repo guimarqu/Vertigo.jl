@@ -83,14 +83,28 @@ function _original_values(
     return x
 end
 
+# The current node, as a separator receives it.
+function _separation_node(space::BranchCutPriceWorkspace, depth)
+    X = orig_var_type(bp_decomp(space.ws))
+    branching = Pair{X,Union{MOI.LessThan{Float64},MOI.GreaterThan{Float64}}}[]
+    # The ids increase with the depth.
+    for (cut_id, row) in sort!(collect(space.cut_helper.active_cuts); by = first)
+        set = with_typed_ci(
+            ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), row
+        )
+        push!(branching, space.branching_cut_info[cut_id] => set)
+    end
+    return SeparationNode{X}(depth, space.nodes_explored, branching)
+end
+
 """
-    _separate_and_add_cuts!(space, cg_output) -> Int
+    _separate_and_add_cuts!(space, cg_output, separation_node) -> Int
 
 Project the master LP solution to original space, separate cuts,
 and add them to the master. Returns the number of cuts added.
 """
 function _separate_and_add_cuts!(
-    space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput
+    space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput, separation_node
 )::Int
     isnothing(space.separator) && return 0
     space.cutcolgen_ctx.max_rounds == 0 && return 0
@@ -101,7 +115,7 @@ function _separate_and_add_cuts!(
     # BoundsError. HiGHS still reports OPTIMAL, so always solve again.
     ColGen.solve_master_lp!(space.backend)
     x = _original_values(space, get_primal_solution(space.backend))
-    cuts = separate(space.separator, x)
+    cuts = space.separator(x, separation_node)
     for cut in cuts
         _add_robust_cut!(space, cut)
     end

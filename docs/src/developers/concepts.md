@@ -95,9 +95,11 @@ so (a node or time limit).
 
 The branch-cut-and-price workspace is the space and the evaluator of that
 search. All nodes share **one** master model. Moving from one node to
-another undoes the branching constraints and cuts of the nodes left and
-applies those of the nodes entered, from their common ancestor, through the
-model state part. For a branching constraint:
+another undoes the branching constraints of the nodes left and applies those of
+the nodes entered, from their common ancestor, through the model state part.
+A cut stays in the master for every node, so it must be valid everywhere.
+
+For a branching constraint:
 
 - **Its node is left:** the row stays in the master with an infinite right-hand
   side. It is *relaxed*: it constrains nothing.
@@ -110,12 +112,12 @@ model state part. For a branching constraint:
 
 **Invariants:** a column generated at one node stays in the master for every
 node. Every branching row of the master, relaxed or not, has the coefficients of
-all the columns: a new column gets its own when it is inserted. A node's bound is never weaker than its parent's. The
-workspace serves a single search, whose last branching constraints stay in
-the master. The
-evaluator runs the [cut-and-column loop](../algorithms/cut_separation.md),
-then the [heuristics](../algorithms/primal_heuristics.md), and branches with
-the [branching strategy](../algorithms/branching.md).
+all the columns: a new column gets its own when it is inserted. A node's bound is
+never weaker than its parent's. The workspace serves a single search, whose last
+branching constraints stay in the master. The evaluator runs the
+[cut-and-column loop](../algorithms/cut_separation.md), then the
+[heuristics](../algorithms/primal_heuristics.md), and branches with the
+[branching strategy](../algorithms/branching.md).
 
 ### The MOI optimizer
 
@@ -144,7 +146,7 @@ throws if the model no longer matches it.
 | To change | Extend | Public? | Recipe |
 |:---|:---|:---|:---|
 | how a subproblem is priced | a function given to `set_pricer!` | yes | [tutorial](../generated/05_custom_pricer.md) |
-| which cuts are added | a subtype of `AbstractCutSeparator` with a `separate` method | yes | [A separator as a type](@ref) |
+| which cuts are added | a function or a callable struct given as `separator` | yes | [A separator with a state](@ref) |
 | which node is explored next | a subtype of `Vertigo.TreeSearch.AbstractSearchStrategy` | no | [A search strategy](@ref) |
 | how the decomposition is built | the builder | yes | [Build a decomposition by hand](@ref) |
 | which variable is branched on | a subtype of `Vertigo.Branching.AbstractBranchingStrategy` | no | none: its method receives the internal workspace, and projecting the master solution on your variables needs internal functions |

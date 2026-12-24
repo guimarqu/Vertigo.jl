@@ -191,6 +191,25 @@ function test_initial_solution_infeasible()
     end
 end
 
+struct FixedSolutionHeuristic{S}
+    solution::S
+end
+
+(heuristic::FixedSolutionHeuristic)(_values) = heuristic.solution
+
+function test_primal_heuristic_callable_struct()
+    @testset "[external_solution] the heuristic can be a callable struct" begin
+        model, decomp = _build_gap_with_slacks()
+        output = _run_bcp(
+            decomp;
+            primal_heuristic = FixedSolutionHeuristic(_optimal_gap_solution(model)),
+            rmp_heuristic = false, node_limit = 1
+        )
+        @test output.status == Vertigo.OPTIMAL
+        @test output.incumbent.obj_value ≈ 167.0 atol=1e-6
+    end
+end
+
 function test_primal_heuristic()
     @testset "[external_solution] the heuristic gives the incumbent" begin
         model, decomp = _build_gap_with_slacks()
@@ -222,4 +241,5 @@ function test_external_solution()
     test_initial_solution_identical_copies()
     test_initial_solution_infeasible()
     test_primal_heuristic()
+    test_primal_heuristic_callable_struct()
 end

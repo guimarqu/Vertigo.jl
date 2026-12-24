@@ -50,34 +50,32 @@ function _make_fenchel_separator(
         )
     end
 
-    return CustomCutSeparator(
-        function (x)
-            ȳ = [get(x, (:y, m, 0), 0.0) for m in 1:M]
-            @objective(
-                sep_model, Min,
-                sum(ȳ[m] * ψ[m] for m in 1:M)
-            )
-            optimize!(sep_model)
-            T = Tuple{Symbol,Int,Int}
-            if termination_status(sep_model) != OPTIMAL
-                return SeparatedCut{T}[]
-            end
-            obj = objective_value(sep_model)
-            if obj < 1.0 - 1e-6
-                coeffs = Dict{T,Float64}()
-                for m in 1:M
-                    v = value(ψ[m])
-                    if abs(v) > 1e-10
-                        coeffs[(:y, m, 0)] = v
-                    end
-                end
-                return [SeparatedCut{T}(
-                    coeffs, MOI.GreaterThan(1.0)
-                )]
-            end
+    return function (x, _node)
+        ȳ = [get(x, (:y, m, 0), 0.0) for m in 1:M]
+        @objective(
+            sep_model, Min,
+            sum(ȳ[m] * ψ[m] for m in 1:M)
+        )
+        optimize!(sep_model)
+        T = Tuple{Symbol,Int,Int}
+        if termination_status(sep_model) != OPTIMAL
             return SeparatedCut{T}[]
         end
-    )
+        obj = objective_value(sep_model)
+        if obj < 1.0 - 1e-6
+            coeffs = Dict{T,Float64}()
+            for m in 1:M
+                v = value(ψ[m])
+                if abs(v) > 1e-10
+                    coeffs[(:y, m, 0)] = v
+                end
+            end
+            return [SeparatedCut{T}(
+                coeffs, MOI.GreaterThan(1.0)
+            )]
+        end
+        return SeparatedCut{T}[]
+    end
 end
 
 # ── Unit test for Fenchel separation ─────────────────────────────
@@ -165,14 +163,14 @@ function test_pure_master_cut()
                 cover => master()
             end
             nb_cuts = Ref(0)
-            separator = CustomCutSeparator(function (values)
+            function separator(values, _node)
                 if get(values, x[1], 0.0) + values[w] >= 1 - 1e-6
                     return SeparatedCut{VariableRef}[]
                 end
                 nb_cuts[] += 1
                 cut = Dict(x[1] => 1.0, w => 1.0)
                 return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(1.0))]
-            end)
+            end
             config = BranchCutPriceConfig(;
                 separator, max_cut_rounds = 5, min_gap_improvement = 0.0,
                 rmp_heuristic = false, colgen = ColGenConfig(; smoothing_alpha)

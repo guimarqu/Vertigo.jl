@@ -60,7 +60,10 @@ Cheap to construct, copy, and compare.
   identical runs explore the same tree, unless `time_limit` stops them. The
   solver must support `MOI.NodeLimit`. A value below 1 throws an
   `ArgumentError`.
-- `separator`: Robust cut separator (default: `nothing`).
+- `separator`: Function, or any callable object, that separates robust cuts
+  (default: `nothing`). It is called with the master LP solution, an
+  `OrderedDict` from original variables to values, and the
+  [`SeparationNode`](@ref). It returns a vector of [`SeparatedCut`](@ref).
 - `max_cut_rounds::Int`: Maximum cut separation rounds per node
   (default: 0, the separator is never called).
 - `min_gap_improvement::Float64`: Minimum relative gap improvement to
@@ -78,10 +81,10 @@ Cheap to construct, copy, and compare.
 - `initial_solution`: Solution known before the search, used as the first
   incumbent (default: `nothing`); see below. Its columns are added to the
   master; it is not a way to pass a pool of columns.
-- `primal_heuristic`: Function called at each node that is about to be
-  branched, with the master LP solution as an `OrderedDict` from original
-  variables to values. It returns a solution, or `nothing` (default: `nothing`, no
-  heuristic).
+- `primal_heuristic`: Function, or any callable object, called at each node
+  that is about to be branched, with the master LP solution as an
+  `OrderedDict` from original variables to values. It returns a solution, or
+  `nothing` (default: `nothing`, no heuristic).
 
 # External solutions
 A solution, initial or returned by `primal_heuristic`, is either:
@@ -109,14 +112,14 @@ struct BranchCutPriceConfig
     rmp_min_interval::Float64
     rmp_node_limit::Union{Nothing,Int}
     time_limit::Float64
-    separator::Union{Nothing,AbstractCutSeparator}
+    separator::Any
     max_cut_rounds::Int
     min_gap_improvement::Float64
     branching_strategy::AbstractBranchingStrategy
     log_level::Int
     dot_file::Union{Nothing,String}
     initial_solution::Any
-    primal_heuristic::Union{Nothing,Function}
+    primal_heuristic::Any
     function BranchCutPriceConfig(;
         colgen::ColGen.ColGenConfig = ColGen.ColGenConfig(),
         cg_log_level::Int = 0,
@@ -132,7 +135,7 @@ struct BranchCutPriceConfig
         rmp_min_interval::Float64 = 5.0,
         rmp_node_limit::Union{Nothing,Int} = nothing,
         time_limit::Float64 = Inf,
-        separator::Union{Nothing,AbstractCutSeparator} = nothing,
+        separator = nothing,
         max_cut_rounds::Int = 0,
         min_gap_improvement::Float64 = 0.01,
         branching_strategy::AbstractBranchingStrategy =
@@ -140,7 +143,7 @@ struct BranchCutPriceConfig
         log_level::Int = 0,
         dot_file::Union{Nothing,String} = nothing,
         initial_solution = nothing,
-        primal_heuristic::Union{Nothing,Function} = nothing
+        primal_heuristic = nothing
     )
         if max_relaxed_branching_rows < 0
             throw(ArgumentError(
