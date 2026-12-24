@@ -106,7 +106,7 @@ public run_branch_and_price
 public TreeSearchLoggerContext
 
 # Robust cut separation
-export SeparatedCut, CustomCutSeparator
-public AbstractCutSeparator, separate
+export SeparatedCut
+public SeparationNode
 
 end # module Vertigo

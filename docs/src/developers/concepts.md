@@ -95,9 +95,9 @@ so (a node or time limit).
 
 The branch-cut-and-price workspace is the space and the evaluator of that
 search. All nodes share **one** master model. Moving from one node to
-another undoes the branching constraints and cuts of the nodes left and
-applies those of the nodes entered, from their common ancestor, through the
-model state part.
+another undoes the branching constraints of the nodes left and applies those of
+the nodes entered, from their common ancestor, through the model state part.
+A cut stays in the master for every node, so it must be valid everywhere.
 
 **Invariants:** a column generated at one node stays in the master for every
 node, and gets its coefficient in a node's branching constraints when that
@@ -135,7 +135,7 @@ throws if the model no longer matches it.
 | To change | Extend | Public? | Recipe |
 |:---|:---|:---|:---|
 | how a subproblem is priced | a function given to `set_pricer!` | yes | [tutorial](../generated/05_custom_pricer.md) |
-| which cuts are added | a subtype of `AbstractCutSeparator` with a `separate` method | yes | [A separator as a type](@ref) |
+| which cuts are added | a function or a callable struct given as `separator` | yes | [A separator with a state](@ref) |
 | which node is explored next | a subtype of `Vertigo.TreeSearch.AbstractSearchStrategy` | no | [A search strategy](@ref) |
 | how the decomposition is built | the builder | yes | [Build a decomposition by hand](@ref) |
 | which variable is branched on | a subtype of `Vertigo.Branching.AbstractBranchingStrategy` | no | none: its method receives the internal workspace, and projecting the master solution on your variables needs internal functions |

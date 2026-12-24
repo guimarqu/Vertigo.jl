@@ -39,7 +39,7 @@ ws = Vertigo.BranchCutPriceWorkspace(decomp, BranchCutPriceConfig(...))
 output = Vertigo.run_branch_and_price(ws)
 ```
 """
-mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparator}} <: TreeSearch.AbstractSearchSpace
+mutable struct BranchCutPriceWorkspace{Ws,B,S} <: TreeSearch.AbstractSearchSpace
     ws::Ws
     backend::B
     domain_helper::MathOptState.DomainChangeTrackerHelper
@@ -79,7 +79,7 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     log_level::Int
     strategy::Any
     dot_file::Union{Nothing,String}
-    primal_heuristic::Union{Nothing,Function}
+    primal_heuristic::Any
     has_run::Bool
     unbounded::Bool  # the root has an unbounded master LP
 end

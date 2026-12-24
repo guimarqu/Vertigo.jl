@@ -195,9 +195,11 @@ function TreeSearch.evaluate!(
 
     _rebuild_branching_constraints!(space)
 
+    separation_node = _separation_node(space, node.depth)
+
     # First CG + cut separation
     cg_output = _run_node_column_generation!(space)
-    nb_cuts = _separate_and_add_cuts!(space, cg_output)
+    nb_cuts = _separate_and_add_cuts!(space, cg_output, separation_node)
     lp = _master_lp_obj(cg_output)
     round = 0
     prev_lp = Inf
@@ -210,7 +212,7 @@ function TreeSearch.evaluate!(
         prev_lp = lp
         round += 1
         cg_output = _run_node_column_generation!(space)
-        nb_cuts = _separate_and_add_cuts!(space, cg_output)
+        nb_cuts = _separate_and_add_cuts!(space, cg_output, separation_node)
         lp = _master_lp_obj(cg_output)
     end
 
