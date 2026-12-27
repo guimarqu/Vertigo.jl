@@ -5,7 +5,8 @@
 """
     CutFamily(
         name, separator;
-        validity, level = 1, max_rounds = typemax(Int), max_cuts_per_round = typemax(Int)
+        scope = :global, level = 1,
+        max_rounds = typemax(Int), max_cuts_per_round = typemax(Int)
     )
 
 A family of cuts: a separator with a name and settings of its own. Give the
@@ -15,9 +16,9 @@ Inputs:
 - `name`: a `Symbol`, different for each family of a configuration.
 - `separator`: function, or any callable object, called as
   `separator(values, node)`. It returns a vector of [`SeparatedCut`](@ref).
-- `validity`: where the cuts are valid. `:global` is the whole problem, `:subtree`
-  the node being separated and its descendants. It has no default, since cuts
-  wrongly declared `:global` would remove solutions.
+- `scope`: where the cuts are active. `:global` is every node of the tree,
+  whichever node they were separated at; `:subtree` is that node and its
+  descendants only.
 - `level`: a positive integer, or a function of the [`NodeInfo`](@ref) that
   returns one, or `nothing` to leave the family out at this node. The families of
   level 1 are separated first.
@@ -25,23 +26,25 @@ Inputs:
 - `max_cuts_per_round`: maximum number of cuts added per call. The most violated
   ones are kept.
 
+The cuts must be valid for the whole problem, whatever their scope.
+
 An invalid setting throws an `ArgumentError`.
 """
 struct CutFamily{F,L}
     name::Symbol
     separator::F
-    validity::Symbol
+    scope::Symbol
     level::L
     max_rounds::Int
     max_cuts_per_round::Int
     function CutFamily(
         name::Symbol, separator;
-        validity::Symbol, level = 1,
+        scope::Symbol = :global, level = 1,
         max_rounds::Int = typemax(Int), max_cuts_per_round::Int = typemax(Int)
     )
-        if validity != :global && validity != :subtree
+        if scope != :global && scope != :subtree
             throw(ArgumentError(
-                "Cut family $name: validity must be :global or :subtree, got :$validity."
+                "Cut family $name: scope must be :global or :subtree, got :$scope."
             ))
         end
         if !_check_level(name, level)
@@ -56,7 +59,7 @@ struct CutFamily{F,L}
             ))
         end
         return new{typeof(separator),typeof(level)}(
-            name, separator, validity, level, max_rounds, max_cuts_per_round
+            name, separator, scope, level, max_rounds, max_cuts_per_round
         )
     end
 end
@@ -97,7 +100,7 @@ function _cut_families(separator, cut_families)
     if !isempty(cut_families)
         throw(ArgumentError("Pass either separator or cut_families, not both."))
     end
-    return (CutFamily(:separator, separator; validity = :global),)
+    return (CutFamily(:separator, separator),)
 end
 
 # The levels with a family that has calls left, in increasing order.

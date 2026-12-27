@@ -159,7 +159,7 @@ function _separate_family!(space::BranchCutPriceWorkspace, family, x, node, node
     new_cuts = _new_violated_cuts(space, cuts, x)
     nb_cuts = min(length(new_cuts), family.max_cuts_per_round)
     for cut in new_cuts[1:nb_cuts]
-        if family.validity == :subtree
+        if family.scope == :subtree
             _add_subtree_cut!(space, node, cut)
         else
             _add_robust_cut!(space, cut)

@@ -57,7 +57,7 @@ Cheap to construct, copy, and compare.
   (default: `nothing`). It is called with the master LP solution, an
   `OrderedDict` from original variables to values, and the
   [`NodeInfo`](@ref). It returns a vector of [`SeparatedCut`](@ref). It is a
-  shorthand for one [`CutFamily`](@ref) of validity `:global`.
+  shorthand for one [`CutFamily`](@ref) with the default settings.
 - `cut_families`: Collection of [`CutFamily`](@ref), each with its own separator
   and settings (default: none). Passing it with `separator` throws an
   `ArgumentError`.

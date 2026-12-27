@@ -9,27 +9,28 @@ _no_cut(_values, _node) = SeparatedCut{VariableRef}[]
 
 function test_cut_family_settings()
     @testset "[cut_family] invalid settings are rejected" begin
-        @test_throws UndefKeywordError CutFamily(:a, _no_cut)
-        @test_throws "must be :global or :subtree" CutFamily(:a, _no_cut; validity = :local)
-        @test_throws "at least 1, got 0" CutFamily(:a, _no_cut; validity = :global, level = 0)
-        @test_throws "at least 1, got 1.5" CutFamily(:a, _no_cut; validity = :global, level = 1.5)
-        @test_throws "max_rounds" CutFamily(:a, _no_cut; validity = :global, max_rounds = 0)
+        @test_throws "must be :global or :subtree" CutFamily(:a, _no_cut; scope = :local)
+        @test_throws "at least 1, got 0" CutFamily(:a, _no_cut; level = 0)
+        @test_throws "at least 1, got 1.5" CutFamily(:a, _no_cut; level = 1.5)
+        @test_throws "max_rounds" CutFamily(:a, _no_cut; max_rounds = 0)
         @test_throws "max_cuts_per_round" CutFamily(
-            :a, _no_cut; validity = :global, max_cuts_per_round = 0
+            :a, _no_cut; max_cuts_per_round = 0
         )
-        a = CutFamily(:a, _no_cut; validity = :global)
+        a = CutFamily(:a, _no_cut)
         @test_throws "same name" BranchCutPriceConfig(cut_families = [a, a])
         @test_throws "not both" BranchCutPriceConfig(separator = _no_cut, cut_families = [a])
         @test_throws "min_cuts" BranchCutPriceConfig(min_cuts = 0)
     end
 
     @testset "[cut_family] the configuration keeps the type of each separator" begin
-        a = CutFamily(:a, _no_cut; validity = :global)
-        b = CutFamily(:b, (_values, _node) -> []; validity = :global)
+        a = CutFamily(:a, _no_cut)
+        b = CutFamily(:b, (_values, _node) -> [])
         config = BranchCutPriceConfig(cut_families = [a, b])
         @test isconcretetype(fieldtype(typeof(config), :cut_families))
         @test [family.name for family in config.cut_families] == [:a, :b]
-        @test only(BranchCutPriceConfig(separator = _no_cut).cut_families).level == 1
+        family = only(BranchCutPriceConfig(separator = _no_cut).cut_families)
+        @test family.level == 1
+        @test family.scope == :global
     end
 end
 
@@ -37,16 +38,16 @@ function test_cut_family_level()
     @testset "[cut_family] level at a node" begin
         root = Vertigo.NodeInfo{VariableRef}(0, 1, [])
         child = Vertigo.NodeInfo{VariableRef}(1, 2, [])
-        fixed = CutFamily(:a, _no_cut; validity = :global, level = 12)
+        fixed = CutFamily(:a, _no_cut; level = 12)
         at_root = CutFamily(
-            :b, _no_cut; validity = :global, level = node -> node.depth == 0 ? 2 : nothing
+            :b, _no_cut; level = node -> node.depth == 0 ? 2 : nothing
         )
-        wrong = CutFamily(:c, _no_cut; validity = :global, level = node -> 0)
+        wrong = CutFamily(:c, _no_cut; level = node -> 0)
         @test _level_at_node(fixed, child) == 12
         @test _level_at_node(at_root, root) == 2
         @test isnothing(_level_at_node(at_root, child))
         @test_throws "at least 1, got 0" _level_at_node(wrong, root)
-        not_integer = CutFamily(:d, _no_cut; validity = :global, level = node -> 1.5)
+        not_integer = CutFamily(:d, _no_cut; level = node -> 1.5)
         @test_throws "at least 1, got 1.5" _level_at_node(not_integer, root)
     end
 
@@ -145,8 +146,8 @@ function test_cut_rounds()
         hard(_values, _node) = (push!(calls, :hard); [_sum_cut(x, 1.6)])
 
         output = _run_root(decomp; cut_families = [
-            CutFamily(:hard, hard; validity = :global, level = 3),
-            CutFamily(:easy, easy; validity = :global, level = 1),
+            CutFamily(:hard, hard; level = 3),
+            CutFamily(:easy, easy; level = 1),
         ])
 
         @test output.root_lp_value ≈ 5.4 atol=1e-6
@@ -170,8 +171,8 @@ function test_cut_rounds()
         second_family(values, _node) = (push!(points, values[x[2]]); [_sum_cut(x, 1.7)])
 
         output = _run_root(decomp; max_cut_rounds = 1, cut_families = [
-            CutFamily(:first, first_family; validity = :global),
-            CutFamily(:second, second_family; validity = :global),
+            CutFamily(:first, first_family),
+            CutFamily(:second, second_family),
         ])
 
         @test output.root_lp_value ≈ 5.8 atol=1e-6
@@ -206,7 +207,7 @@ function test_cut_rounds()
         )
         separator(_values, _node) =
             [weakest, _sum_cut(x, 1.9), _sum_cut(x, 1.7), _sum_cut(x, 1.0)]
-        family = CutFamily(:sum, separator; validity = :global, max_cuts_per_round = 1)
+        family = CutFamily(:sum, separator; max_cuts_per_round = 1)
 
         output = _run_root(decomp; cut_families = [family], max_cut_rounds = 1)
 
@@ -227,7 +228,7 @@ function test_cut_rounds()
             x, decomp = _two_covers()
             calls = Ref(0)
             separator(_values, _node) = (calls[] += 1; [_sum_cut(x, 1.5 + 0.1 * calls[])])
-            family = CutFamily(:sum, separator; validity = :global, family_settings...)
+            family = CutFamily(:sum, separator; family_settings...)
 
             output = _run_root(decomp; cut_families = [family], settings...)
 
@@ -285,9 +286,9 @@ function test_cut_family_level_at_depth()
         everywhere = Int[]
         at_root = Int[]
         config = BranchCutPriceConfig(rmp_heuristic = false, cut_families = [
-            CutFamily(:everywhere, validity = :global,
+            CutFamily(:everywhere,
                 (_values, node) -> (push!(everywhere, node.number); SeparatedCut{VariableRef}[])),
-            CutFamily(:at_root, validity = :global, level = node -> node.depth == 0 ? 2 : nothing,
+            CutFamily(:at_root, level = node -> node.depth == 0 ? 2 : nothing,
                 (_values, node) -> (push!(at_root, node.number); SeparatedCut{VariableRef}[])),
         ])
 

@@ -97,8 +97,8 @@ The branch-cut-and-price workspace is the space and the evaluator of that
 search. All nodes share **one** master model. Moving from one node to
 another undoes the branching constraints of the nodes left and applies those of
 the nodes entered, from their common ancestor, through the model state part.
-A cut of a `:global` family stays in the master for every node. A cut of a `:subtree`
-family is applied and undone with the branching constraint of its node.
+A cut of `:global` scope stays in the master for every node. A cut of `:subtree` scope
+is applied and undone with the branching constraint of its node.
 
 **Invariants:** a column generated at one node stays in the master for every
 node, and gets its coefficient in a node's branching constraints and subtree
