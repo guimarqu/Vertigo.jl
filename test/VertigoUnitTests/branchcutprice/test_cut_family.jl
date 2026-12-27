@@ -14,6 +14,9 @@ function test_cut_family_settings()
         @test_throws "must be :global" CutFamily(:a, _no_cut; validity = :local)
         @test_throws "at least 1, got 0" CutFamily(:a, _no_cut; validity = :global, level = 0)
         @test_throws "max_rounds" CutFamily(:a, _no_cut; validity = :global, max_rounds = 0)
+        @test_throws "max_cuts_per_round" CutFamily(
+            :a, _no_cut; validity = :global, max_cuts_per_round = 0
+        )
         a = CutFamily(:a, _no_cut; validity = :global)
         @test_throws "same name" BranchCutPriceConfig(cut_families = [a, a])
         @test_throws "not both" BranchCutPriceConfig(separator = _no_cut, cut_families = [a])
@@ -189,6 +192,26 @@ function test_cut_rounds()
         @test calls[] == 1
         @test output.cut_statistics[:separator].cuts == 0
         @test output.cut_statistics[:separator].discarded_cuts == 1
+    end
+
+    @testset "[cut_rounds] max_cuts_per_round keeps the most violated cuts" begin
+        x, decomp = _two_covers()
+        # At x = (1, 1/2), of sum 1.5, the violations are 0.1, 0.4 and 0.2 over
+        # sqrt(2), and the last cut is satisfied. The first one is scaled by 100:
+        # its row is the most broken.
+        weakest = SeparatedCut{VariableRef}(
+            Dict(x[1] => 100.0, x[2] => 100.0), MOI.GreaterThan(160.0)
+        )
+        separator(_values, _node) =
+            [weakest, _sum_cut(x, 1.9), _sum_cut(x, 1.7), _sum_cut(x, 1.0)]
+        family = CutFamily(:sum, separator; validity = :global, max_cuts_per_round = 1)
+
+        output = _run_root(decomp; cut_families = [family], max_cut_rounds = 1)
+
+        # 3 + 4 (1.9 - 1): only the second cut brings the bound there.
+        @test output.root_lp_value ≈ 6.6 atol=1e-6
+        @test output.cut_statistics[:sum].cuts == 1
+        @test output.cut_statistics[:sum].discarded_cuts == 1
     end
 
     # The right-hand side grows at each call, so a violated cut is always found.

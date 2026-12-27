@@ -174,6 +174,8 @@ nothing # hide
   no default, because cuts that are not would remove solutions
 - `level` is 1 by default. Families of the same level are called in the same round
 - `max_rounds` limits the calls to the separator per node
+- `max_cuts_per_round` limits the cuts added per call. The most violated ones are
+  kept, so that a separator that finds many cuts does not slow down the master
 
 `separator = f` is a shorthand for one `:global` family of level 1.
 
