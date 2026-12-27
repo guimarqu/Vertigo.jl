@@ -13,6 +13,7 @@ function test_cut_family_settings()
         @test_throws "not supported yet" CutFamily(:a, _no_cut; validity = :subtree)
         @test_throws "must be :global" CutFamily(:a, _no_cut; validity = :local)
         @test_throws "at least 1, got 0" CutFamily(:a, _no_cut; validity = :global, level = 0)
+        @test_throws "at least 1, got 1.5" CutFamily(:a, _no_cut; validity = :global, level = 1.5)
         @test_throws "max_rounds" CutFamily(:a, _no_cut; validity = :global, max_rounds = 0)
         @test_throws "max_cuts_per_round" CutFamily(
             :a, _no_cut; validity = :global, max_cuts_per_round = 0
@@ -46,6 +47,8 @@ function test_cut_family_level()
         @test _level_at_node(at_root, root) == 2
         @test isnothing(_level_at_node(at_root, child))
         @test_throws "at least 1, got 0" _level_at_node(wrong, root)
+        not_integer = CutFamily(:d, _no_cut; validity = :global, level = node -> 1.5)
+        @test_throws "at least 1, got 1.5" _level_at_node(not_integer, root)
     end
 
     @testset "[cut_family] levels with calls left" begin
