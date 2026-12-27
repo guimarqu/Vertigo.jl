@@ -535,7 +535,7 @@ function _add_artificial_var!(ws::ColGenWorkspace, row::TaggedCI, cost)
 end
 
 # Delete the artificial variables whose row is not in `live_rows`: the row was a
-# branching constraint, and it left the master. MOI never reuses the index of a
+# branching constraint or a cut, and it left the master. MOI never reuses the index of a
 # deleted row, so an index in `live_rows` is still the same row.
 function _remove_stale_artificial_vars!(ws::ColGenWorkspace, live_rows)
     model = master_model(ws.decomp)

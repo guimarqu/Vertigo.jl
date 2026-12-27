@@ -46,6 +46,7 @@ mutable struct BranchCutPriceWorkspace{Ws,B,F,H} <: TreeSearch.AbstractSearchSpa
     cut_tracker::MathOptState.LocalCutTracker
     cut_helper::MathOptState.LocalCutTrackerHelper
     branching_cut_info::Dict{Int,Any}
+    subtree_cut_coefficients::Dict{Int,Any}  # by cut id, on the original variables
     id_counter::TreeSearch.NodeIdCounter
     incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
     last_ip_incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
@@ -121,6 +122,7 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
     space = BranchCutPriceWorkspace(
         cg_ws, master, domain_helper,
         cut_tracker, cut_helper,
+        Dict{Int,Any}(),
         Dict{Int,Any}(),
         TreeSearch.NodeIdCounter(),
         nothing, nothing,

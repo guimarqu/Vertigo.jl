@@ -14,8 +14,10 @@ function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
     bcs = bp_branching_constraints(space.ws)
     empty!(bcs)
     for (cut_id, ci) in space.cut_helper.active_cuts
-        ov = space.branching_cut_info[cut_id]
-        push!(bcs, ColGen.ActiveBranchingConstraint(ci, ov))
+        if haskey(space.branching_cut_info, cut_id)
+            ov = space.branching_cut_info[cut_id]
+            push!(bcs, ColGen.ActiveBranchingConstraint(ci, ov))
+        end
     end
     _update_column_branching_coefficients!(space)
     return
@@ -42,6 +44,43 @@ function _update_column_branching_coefficients!(space::BranchCutPriceWorkspace)
                     )
                 end
             end
+        end
+    end
+    return
+end
+
+# Make the robust cuts of column generation those of the current node: the global
+# ones, and the subtree cuts that are in the master.
+function _update_subtree_cuts!(space::BranchCutPriceWorkspace)
+    robust_cuts = bp_robust_cuts(space.ws)
+    filter!(robust_cuts) do cut
+        with_typed_ci(ci -> MOI.is_valid(space.backend, ci), cut.constraint_index)
+    end
+    known_rows = Set(cut.constraint_index for cut in robust_cuts)
+    for (cut_id, row) in space.cut_helper.active_cuts
+        is_subtree_cut = haskey(space.subtree_cut_coefficients, cut_id)
+        if is_subtree_cut && !(row in known_rows)
+            coefficients = space.subtree_cut_coefficients[cut_id]
+            push!(robust_cuts, ColGen.ActiveRobustCut(row, coefficients))
+            _update_cut_row!(space, row, coefficients)
+        end
+    end
+    return
+end
+
+# As for a branching constraint, the columns generated while the cut was out of
+# the master get their coefficient here.
+function _update_cut_row!(space::BranchCutPriceWorkspace, row, coefficients)
+    ws = space.ws
+    set = with_typed_ci(ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), row)
+    cut = SeparatedCut(coefficients, set)
+    saf = _build_cut_saf(bp_decomp(ws), bp_pool(ws), space.backend, cut)
+    with_typed_ci(row) do ci
+        for term in saf.terms
+            MOI.modify(
+                space.backend, ci,
+                MOI.ScalarCoefficientChange(term.variable, term.coefficient)
+            )
         end
     end
     return
@@ -194,10 +233,12 @@ function _node_info(space::BranchCutPriceWorkspace, depth)
     branching = Pair{X,Union{MOI.LessThan{Float64},MOI.GreaterThan{Float64}}}[]
     # The ids increase with the depth.
     for (cut_id, row) in sort!(collect(space.cut_helper.active_cuts); by = first)
-        set = with_typed_ci(
-            ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), row
-        )
-        push!(branching, space.branching_cut_info[cut_id] => set)
+        if haskey(space.branching_cut_info, cut_id)
+            set = with_typed_ci(
+                ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), row
+            )
+            push!(branching, space.branching_cut_info[cut_id] => set)
+        end
     end
     return NodeInfo{X}(depth, space.nodes_explored, branching)
 end
@@ -208,11 +249,12 @@ function TreeSearch.evaluate!(
     space.nodes_explored += 1
 
     _rebuild_branching_constraints!(space)
+    _update_subtree_cuts!(space)
 
     node_info = _node_info(space, node.depth)
 
     cg_output = _run_node_column_generation!(space)
-    cg_output = _run_cut_rounds!(space, cg_output, node_info)
+    cg_output = _run_cut_rounds!(space, cg_output, node, node_info)
 
     # Root LP value after valid inequality separation
     # (`nothing` if the root LP was infeasible or never solved).

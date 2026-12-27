@@ -15,9 +15,9 @@ Inputs:
 - `name`: a `Symbol`, different for each family of a configuration.
 - `separator`: function, or any callable object, called as
   `separator(values, node)`. It returns a vector of [`SeparatedCut`](@ref).
-- `validity`: where the cuts are valid. `:global` is the whole problem. It has
-  no default, since cuts that are valid in a part of the tree only would remove
-  solutions.
+- `validity`: where the cuts are valid. `:global` is the whole problem, `:subtree`
+  the node being separated and its descendants. It has no default, since cuts
+  wrongly declared `:global` would remove solutions.
 - `level`: a positive integer, or a function of the [`NodeInfo`](@ref) that
   returns one, or `nothing` to leave the family out at this node. The families of
   level 1 are separated first.
@@ -30,6 +30,7 @@ An invalid setting throws an `ArgumentError`.
 struct CutFamily{F,L}
     name::Symbol
     separator::F
+    validity::Symbol
     level::L
     max_rounds::Int
     max_cuts_per_round::Int
@@ -38,11 +39,10 @@ struct CutFamily{F,L}
         validity::Symbol, level = 1,
         max_rounds::Int = typemax(Int), max_cuts_per_round::Int = typemax(Int)
     )
-        if validity == :subtree
-            throw(ArgumentError("Cut family $name: validity = :subtree is not supported yet."))
-        end
-        if validity != :global
-            throw(ArgumentError("Cut family $name: validity must be :global, got :$validity."))
+        if validity != :global && validity != :subtree
+            throw(ArgumentError(
+                "Cut family $name: validity must be :global or :subtree, got :$validity."
+            ))
         end
         if level isa Integer
             _check_level(name, level)
@@ -56,7 +56,7 @@ struct CutFamily{F,L}
             ))
         end
         return new{typeof(separator),typeof(level)}(
-            name, separator, level, max_rounds, max_cuts_per_round
+            name, separator, validity, level, max_rounds, max_cuts_per_round
         )
     end
 end

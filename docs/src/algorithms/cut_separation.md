@@ -77,11 +77,9 @@ variables to coefficients, and an `MOI.GreaterThan`, `MOI.LessThan` or
 function as `separator` in [`BranchCutPriceConfig`](@ref), or several of them as
 [families](@ref "Families and levels").
 
-The cuts must be valid for the whole problem, not only below `node`: a cut
-stays in the master until the end of the search. So do not use the branching
-constraints of the node to derive a cut: it could remove the optimum, which may
-be in another branch. Vertigo does not check it, and would report a worse
-solution as optimal.
+The cuts of a `separator` must be valid for the whole problem, not only below
+`node`: they stay in the master until the end of the search. A family can also
+return cuts that hold in one branch only: see [Where a cut is valid](@ref).
 
 A cut can contain any variable of your model: those of the subproblems, setup
 variables included, and the pure master variables. A cut that contains another
@@ -170,8 +168,8 @@ config = BranchCutPriceConfig(cut_families = [
 nothing # hide
 ```
 
-- `validity = :global` states that the cuts are valid for the whole problem. It has
-  no default, because cuts that are not would remove solutions
+- `validity` states [where the cuts are valid](@ref "Where a cut is valid"). It has
+  no default, because a wrong value would remove solutions
 - `level` is 1 by default. Families of the same level are called in the same round
 - `max_rounds` limits the calls to the separator per node
 - `max_cuts_per_round` limits the cuts added per call. The most violated ones are
@@ -187,6 +185,49 @@ at_root(node) = node.depth == 0 ? 1 : nothing
 CutFamily(:root_only, no_cut; validity = :global, level = at_root)
 nothing # hide
 ```
+
+## Where a cut is valid
+
+- `validity = :global`: the cuts are valid for the whole problem. They stay in the
+  master until the end of the search
+- `validity = :subtree`: the cuts are valid at the node being separated and below it.
+  Vertigo removes them when the search moves to another branch, and puts them back
+  when it returns
+
+A separator that reads `node.branching` to derive its cuts needs `:subtree`. Declared
+`:global`, such a cut can remove the optimum, which may be in another branch. Vertigo
+does not check it, and would report a worse solution as optimal.
+
+Here, a machine must be open when the others, without those that branching has closed,
+are too small to hold all the tasks:
+
+```@example cuts
+function needed_machines_separator(y, capacity, total_weight)
+    return function (_values, node)
+        available = filter(eachindex(capacity)) do k
+            !((y[k] => MOI.LessThan(0.0)) in node.branching)
+        end
+        needed = filter(available) do k
+            sum(capacity[available]) - capacity[k] < total_weight
+        end
+        return [SeparatedCut{VariableRef}(Dict(y[k] => 1.0), MOI.GreaterThan(1.0)) for k in needed]
+    end
+end
+
+separator = needed_machines_separator(y, [5, 4, 4], 8)
+below = Vertigo.NodeInfo{VariableRef}(1, 2, [y[1] => MOI.LessThan(0.0)])
+@assert isempty(separator(Dict{VariableRef,Float64}(), root)) # hide
+@assert length(separator(Dict{VariableRef,Float64}(), below)) == 2 # hide
+length(separator(Dict{VariableRef,Float64}(), root)), length(separator(Dict{VariableRef,Float64}(), below))
+```
+
+At the root, any two machines hold the 8 units, so no machine is needed. Once
+machine 1 is closed, machines 2 and 3 both are: these two cuts are wrong in the
+branch where machine 1 is open.
+
+A separator [with a state](@ref "With or without a state") that keeps `:subtree` cuts
+must check, before it returns one again, that it is valid at the current node: the
+search may have left the branch where it was found.
 
 ## The next level
 
@@ -326,8 +367,6 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 
 ## Limits
 
-- A cut must be valid for the whole problem: `validity = :subtree` is not
-  supported yet.
 - Only robust cuts: a cut is linear in the original variables. Cuts on the
   columns themselves (such as subset-row cuts) are not supported.
 - The separator sees the master solution in your variables only: it cannot

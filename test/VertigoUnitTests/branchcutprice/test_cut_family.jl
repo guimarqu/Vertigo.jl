@@ -10,8 +10,7 @@ _no_cut(_values, _node) = SeparatedCut{VariableRef}[]
 function test_cut_family_settings()
     @testset "[cut_family] invalid settings are rejected" begin
         @test_throws UndefKeywordError CutFamily(:a, _no_cut)
-        @test_throws "not supported yet" CutFamily(:a, _no_cut; validity = :subtree)
-        @test_throws "must be :global" CutFamily(:a, _no_cut; validity = :local)
+        @test_throws "must be :global or :subtree" CutFamily(:a, _no_cut; validity = :local)
         @test_throws "at least 1, got 0" CutFamily(:a, _no_cut; validity = :global, level = 0)
         @test_throws "max_rounds" CutFamily(:a, _no_cut; validity = :global, max_rounds = 0)
         @test_throws "max_cuts_per_round" CutFamily(

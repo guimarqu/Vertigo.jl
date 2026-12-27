@@ -36,7 +36,9 @@ function test_cut_separation_after_column_insertion()
         column = MOI.add_variable(space.backend)
         MOI.add_constraint(space.backend, column, MOI.GreaterThan(0.0))
 
-        @test _separate_and_add_cuts!(space, space.cut_families, _node_info(space, 0)) == [0]
+        @test _separate_and_add_cuts!(
+            space, space.cut_families, Vertigo.TreeSearch.new_root(space), _node_info(space, 0)
+        ) == [0]
 
         # The point to separate assigns every task exactly once.
         x = only(separated)
