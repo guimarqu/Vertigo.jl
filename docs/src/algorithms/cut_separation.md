@@ -30,14 +30,14 @@ include(joinpath(@__DIR__, "..", "views.jl"))
 flowchart([ # hide
     node("cg", "Column generation at the node", 300, 30; kind = "start", href = "#Robust-cuts"), # hide
     node("pj", "Master solution in your variables", 300, 115; href = "#What-the-separator-receives"), # hide
-    node("sp", "Your separator", 300, 200; href = "#What-the-separator-returns"), # hide
-    node("ad", "Add the cuts to the master", 300, 285; href = "#Robust-cuts"), # hide
-    node("t", "Keep going?", 300, 375; kind = "decision", width = 140, href = "#When-the-rounds-stop"), # hide
+    node("sp", "Separators of the current level", 300, 200; href = "#Families-and-levels"), # hide
+    node("ad", "Add the violated cuts to the master", 300, 285; href = "#Violated-cuts"), # hide
+    node("t", "Next level?", 300, 375; kind = "decision", width = 140, href = "#The-next-level"), # hide
     node("out", "Node bound", 300, 460; kind = "end"), # hide
 ], [ # hide
     edge("cg", "pj"), edge("pj", "sp"), edge("sp", "ad"), edge("ad", "t"), # hide
-    edge("t", "out", "otherwise"), # hide
-    edge("t", "cg", "cuts added & LP moved"; back = true, bend = -260), # hide
+    edge("t", "out", "none left"), # hide
+    edge("t", "cg", "one more round"; back = true, bend = -260), # hide
 ], height = 520) # hide
 ```
 
@@ -67,16 +67,15 @@ Two arguments, `separator(values, node)`:
   `VariableRef`s of your JuMP model, so `values[y[k]]` reads the value of
   `y[k]`. A variable at zero may be absent: read it with `get(values, v, 0.0)`.
 - `node`: the [`Vertigo.NodeInfo`](@ref) being separated, with its depth,
-  its number and its branching constraints. To separate at the root only, return
-  no cut when `node.depth > 0`.
+  its number and its branching constraints.
 
 ## What the separator returns
 
 A vector of cuts, each a `SeparatedCut`: a dictionary from your
 variables to coefficients, and an `MOI.GreaterThan`, `MOI.LessThan` or
 `MOI.EqualTo` set. An empty vector says that no cut is violated. Pass the
-function as `separator` in [`BranchCutPriceConfig`](@ref), with
-`max_cut_rounds` above zero: it is 0 by default, which turns separation off.
+function as `separator` in [`BranchCutPriceConfig`](@ref), or several of them as
+[families](@ref "Families and levels").
 
 The cuts must be valid for the whole problem, not only below `node`: a cut
 stays in the master until the end of the search. So do not use the branching
@@ -87,6 +86,18 @@ solution as optimal.
 A cut can contain any variable of your model: those of the subproblems, setup
 variables included, and the pure master variables. A cut that contains another
 variable throws an `ArgumentError`.
+
+### Violated cuts
+
+Vertigo adds only the cuts that the master solution violates, by more than
+``10^{-6}``. The violation is the distance from the solution to the cut: the
+amount by which the constraint is broken, divided by the Euclidean norm of the
+coefficients. It does not depend on how the cut is scaled. A cut without
+coefficients has no norm, and the amount is not divided: ``0 \ge 1`` is violated
+by 1, is added, and makes the node infeasible.
+
+So a separator does not have to test the violation, nor to remember the cuts it
+has returned: the master solution satisfies the cuts of the master.
 
 ## With or without a state
 
@@ -144,16 +155,54 @@ below. Two rules then apply:
   separator for each model: a cut on the variables of another one throws an
   `ArgumentError`
 
-## When the rounds stop
+## Families and levels
 
-After each round, the node goes on with another round of column generation
-and separation only if all of these hold:
+Some cuts are quick to separate, others are expensive. Give each separator its
+own [`CutFamily`](@ref), and a *level*: the families of level 1 are called first,
+and the next ones only when the first ones no longer help.
 
-- the round added at least one cut
-- fewer than `max_cut_rounds` rounds have run
-- column generation ended with status `optimal`
-- the master LP value moved by at least `min_gap_improvement`, relatively
-  (1% by default)
+```@example cuts
+no_cut(_values, _node) = SeparatedCut{VariableRef}[]
+config = BranchCutPriceConfig(cut_families = [
+    CutFamily(:easy, no_cut; validity = :global),
+    CutFamily(:expensive, no_cut; validity = :global, level = 2, max_rounds = 5),
+])
+nothing # hide
+```
+
+- `validity = :global` states that the cuts are valid for the whole problem. It has
+  no default, because cuts that are not would remove solutions
+- `level` is 1 by default. Families of the same level are called in the same round
+- `max_rounds` limits the calls to the separator per node
+
+`separator = f` is a shorthand for one `:global` family of level 1.
+
+A level can also be a function of the node, which returns `nothing` to leave the
+family out. To separate at the root only:
+
+```@example cuts
+at_root(node) = node.depth == 0 ? 1 : nothing
+CutFamily(:root_only, no_cut; validity = :global, level = at_root)
+nothing # hide
+```
+
+## The next level
+
+A round calls the families of one level. If they find violated cuts, the cuts are
+added and column generation runs again. The round is *useful* when it added at least
+`min_cuts` cuts (1 by default) and moved the master LP value by at least
+`min_gap_improvement`, relatively (``10^{-4}`` by default).
+
+- After a useful round, Vertigo goes back to the first level: the master solution
+  has changed, so the easy families may find cuts again, and they cost less
+- After another round, it goes up to the next level
+
+**Stops** when:
+
+- a round of the last level was not useful
+- `max_cut_rounds` rounds have run (30 by default; 0 turns separation off)
+- no family has calls left
+- column generation did not end with an optimal master solution
 
 ## Example: machines that must hold every task
 
@@ -251,12 +300,15 @@ goes on to solve it, and shows what the tree costs without them.
 | Setting | Step |
 |:---|:---|
 | `separator` | [What the separator receives](@ref), [What the separator returns](@ref) |
-| `max_cut_rounds`, `min_gap_improvement` | [When the rounds stop](@ref) |
+| `cut_families` | [Families and levels](@ref) |
+| `max_cut_rounds`, `min_cuts`, `min_gap_improvement` | [The next level](@ref) |
 
 All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 
 ## Limits
 
+- A cut must be valid for the whole problem: `validity = :subtree` is not
+  supported yet.
 - Only robust cuts: a cut is linear in the original variables. Cuts on the
   columns themselves (such as subset-row cuts) are not supported.
 - The separator sees the master solution in your variables only: it cannot

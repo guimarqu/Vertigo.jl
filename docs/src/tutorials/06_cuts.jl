@@ -153,10 +153,10 @@ function capacity_separator(y)
 end
 nothing #hide
 
-# It goes in the configuration with `max_cut_rounds`, which is 0 by default:
-# no separation. `min_gap_improvement = 0.0` keeps separating as long as
-# cuts are found, even if the bound moves little. The separator works on the
-# variables of one model, so each model gets its own:
+# It goes in the configuration. `min_gap_improvement = 0.0` keeps separating as
+# long as cuts are found, even if the bound moves little, for at most
+# `max_cut_rounds` rounds per node. The separator works on the variables of one
+# model, so each model gets its own:
 
 cut_settings(model) = (
     separator = capacity_separator(model[:y]),

@@ -192,24 +192,8 @@ function TreeSearch.evaluate!(
 
     node_info = _node_info(space, node.depth)
 
-    # First CG + cut separation
     cg_output = _run_node_column_generation!(space)
-    nb_cuts = _separate_and_add_cuts!(space, cg_output, node_info)
-    lp = _master_lp_obj(cg_output)
-    round = 0
-    prev_lp = Inf
-
-    # Cut-and-column-generation loop
-    while !stop_cutcolgen(
-        space.cutcolgen_ctx, round, nb_cuts,
-        cg_output.status, prev_lp, lp
-    )
-        prev_lp = lp
-        round += 1
-        cg_output = _run_node_column_generation!(space)
-        nb_cuts = _separate_and_add_cuts!(space, cg_output, node_info)
-        lp = _master_lp_obj(cg_output)
-    end
+    cg_output = _run_cut_rounds!(space, cg_output, node_info)
 
     # Root LP value after valid inequality separation
     # (`nothing` if the root LP was infeasible or never solved).
