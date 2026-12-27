@@ -72,7 +72,7 @@ export mapped_pure_master_variables, integer_pure_master_variables
 export coupling_constraints, is_minimization
 export solution_value, nonzero_entries, subproblem_id, objective_value
 export record_column!, get_column_solution, get_column_sp_id, get_column_cost
-export columns, columns_for_subproblem, has_column
+export columns, columns_after, nb_columns, columns_for_subproblem, has_column
 export propagate_bounds!, is_column_proper
 export column_sp_id, column_original_cost, pricing_objective_value
 export column_nonzero_entries
