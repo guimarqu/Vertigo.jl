@@ -111,4 +111,7 @@ export SeparatedCut, CutFamily
 # Node given to the cut separator and the primal heuristic
 public NodeInfo
 
+# In the output of branch-and-price
+public CutStatistics
+
 end # module Vertigo

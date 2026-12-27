@@ -128,8 +128,7 @@ _sum_cut(x, rhs) =
 
 function _run_root(decomp; kwargs...)
     config = BranchCutPriceConfig(; node_limit = 1, rmp_heuristic = false, kwargs...)
-    space = BranchCutPriceWorkspace(decomp, config)
-    return space, run_branch_and_price(space)
+    return run_branch_and_price(BranchCutPriceWorkspace(decomp, config))
 end
 
 function test_cut_rounds()
@@ -140,14 +139,23 @@ function test_cut_rounds()
         # The same cut at each call: the second time, it is satisfied.
         hard(_values, _node) = (push!(calls, :hard); [_sum_cut(x, 1.6)])
 
-        space, output = _run_root(decomp; cut_families = [
+        output = _run_root(decomp; cut_families = [
             CutFamily(:hard, hard; validity = :global, level = 3),
             CutFamily(:easy, easy; validity = :global, level = 1),
         ])
 
         @test output.root_lp_value ≈ 5.4 atol=1e-6
         @test calls == [:easy, :hard, :easy, :hard]
-        @test space.total_cuts_separated == 1
+        @test collect(keys(output.cut_statistics)) == [:hard, :easy]
+        hard_cuts = output.cut_statistics[:hard]
+        easy_cuts = output.cut_statistics[:easy]
+        @test (hard_cuts.calls, hard_cuts.successful_calls, hard_cuts.nodes) == (2, 1, 1)
+        @test (hard_cuts.cuts, hard_cuts.discarded_cuts) == (1, 1)
+        @test hard_cuts.root_bound_gain ≈ 0.4 atol=1e-6
+        @test hard_cuts.separation_time > 0
+        @test (easy_cuts.calls, easy_cuts.successful_calls, easy_cuts.nodes) == (2, 0, 1)
+        @test (easy_cuts.cuts, easy_cuts.discarded_cuts) == (0, 0)
+        @test easy_cuts.root_bound_gain == 0.0
     end
 
     @testset "[cut_rounds] the families of a level are called in the same round" begin
@@ -156,14 +164,18 @@ function test_cut_rounds()
         first_family(values, _node) = (push!(points, values[x[2]]); [_sum_cut(x, 1.6)])
         second_family(values, _node) = (push!(points, values[x[2]]); [_sum_cut(x, 1.7)])
 
-        space, output = _run_root(decomp; max_cut_rounds = 1, cut_families = [
+        output = _run_root(decomp; max_cut_rounds = 1, cut_families = [
             CutFamily(:first, first_family; validity = :global),
             CutFamily(:second, second_family; validity = :global),
         ])
 
         @test output.root_lp_value ≈ 5.8 atol=1e-6
         @test points ≈ [0.5, 0.5] atol=1e-6
-        @test space.total_cuts_separated == 2
+        for statistics in values(output.cut_statistics)
+            @test statistics.cuts == 1
+            # Each family is given the whole gain of the round.
+            @test statistics.root_bound_gain ≈ 0.8 atol=1e-6
+        end
     end
 
     @testset "[cut_rounds] a cut that is not violated is discarded" begin
@@ -171,11 +183,12 @@ function test_cut_rounds()
         calls = Ref(0)
         separator(_values, _node) = (calls[] += 1; [_sum_cut(x, 1.0)])
 
-        space, output = _run_root(decomp; separator)
+        output = _run_root(decomp; separator)
 
         @test output.root_lp_value ≈ 5.0 atol=1e-6
         @test calls[] == 1
-        @test space.total_cuts_separated == 0
+        @test output.cut_statistics[:separator].cuts == 0
+        @test output.cut_statistics[:separator].discarded_cuts == 1
     end
 
     # The right-hand side grows at each call, so a violated cut is always found.
@@ -191,12 +204,12 @@ function test_cut_rounds()
             separator(_values, _node) = (calls[] += 1; [_sum_cut(x, 1.5 + 0.1 * calls[])])
             family = CutFamily(:sum, separator; validity = :global, family_settings...)
 
-            space, output = _run_root(decomp; cut_families = [family], settings...)
+            output = _run_root(decomp; cut_families = [family], settings...)
 
             # Column generation runs after the last cut.
             @test output.root_lp_value ≈ 5.0 + 0.4 * nb_calls atol=1e-6
             @test calls[] == nb_calls
-            @test space.total_cuts_separated == nb_calls
+            @test output.cut_statistics[:sum].cuts == nb_calls
         end
     end
 
@@ -221,10 +234,11 @@ function test_cut_rounds()
                 return [SeparatedCut{VariableRef}(coefficients(x), MOI.GreaterThan(rhs))]
             end
 
-            _, output = _run_root(decomp; separator)
+            output = _run_root(decomp; separator)
 
             @test isnothing(output.root_lp_value)
             @test calls[] == 1
+            @test output.cut_statistics[:separator].root_bound_gain == 0.0
         end
     end
 end
@@ -257,6 +271,8 @@ function test_cut_family_level_at_depth()
         @test output.status == Vertigo.OPTIMAL
         @test everywhere == [1, 3]
         @test at_root == [1]
+        @test output.cut_statistics[:everywhere].nodes == 2
+        @test output.cut_statistics[:at_root].nodes == 1
     end
 end
 

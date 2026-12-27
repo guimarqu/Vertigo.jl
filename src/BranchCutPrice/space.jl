@@ -74,7 +74,7 @@ mutable struct BranchCutPriceWorkspace{Ws,B,F,H} <: TreeSearch.AbstractSearchSpa
     deadline::Float64      # absolute `time()` of the end of the search
     cut_families::F
     cutcolgen_ctx::CutColGenContext
-    total_cuts_separated::Int
+    cut_statistics::OrderedDict{Symbol,CutStatistics}
     branching_strategy::AbstractBranchingStrategy
     log_level::Int
     strategy::Any
@@ -147,7 +147,9 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         CutColGenContext(
             config.max_cut_rounds, config.min_cuts, config.min_gap_improvement
         ),
-        0,
+        OrderedDict{Symbol,CutStatistics}(
+            family.name => CutStatistics() for family in config.cut_families
+        ),
         effective_strategy,
         config.log_level,
         config.strategy,
@@ -231,7 +233,7 @@ function TreeSearch.output(space::BranchCutPriceWorkspace)
     return BPOutput(
         status, space.incumbent,
         space.best_dual_bound, space.nodes_explored,
-        space.root_lp_value
+        space.root_lp_value, space.cut_statistics
     )
 end
 
@@ -392,7 +394,7 @@ function TreeSearch.ts_active_columns(s::BranchCutPriceWorkspace)
 end
 
 function TreeSearch.ts_total_cuts(s::BranchCutPriceWorkspace)
-    return s.total_cuts_separated
+    return sum(statistics.cuts for statistics in values(s.cut_statistics); init = 0)
 end
 
 function TreeSearch.ts_branching_description(

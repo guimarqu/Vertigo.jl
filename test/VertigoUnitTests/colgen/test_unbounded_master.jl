@@ -73,7 +73,9 @@ function test_unbounded_termination_status()
             @test moi_termination_status(output) == expected
         end
         @testset "[unbounded_master] branch-and-price, $name an integer solution" begin
-            output = BPOutput(UNBOUNDED, solution, -Inf, 1, nothing)
+            output = BPOutput(
+                UNBOUNDED, solution, -Inf, 1, nothing, Vertigo.BranchCutPrice.OrderedDict{Symbol,Vertigo.CutStatistics}()
+            )
             @test moi_termination_status(output) == expected
         end
     end
