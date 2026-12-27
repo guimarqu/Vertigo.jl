@@ -90,6 +90,7 @@ receive the node; a separator returns cuts:
 
 ```@docs
 CutFamily
+CutScope
 NodeInfo
 SeparatedCut
 CutStatistics

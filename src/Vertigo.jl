@@ -107,6 +107,7 @@ public TreeSearchLoggerContext
 
 # Robust cut separation
 export SeparatedCut, CutFamily
+export CutScope, GLOBAL_SCOPE, SUBTREE_SCOPE
 
 # Node given to the cut separator and the primal heuristic
 public NodeInfo

@@ -3,9 +3,22 @@
 # SPDX-License-Identifier: MIT
 
 """
+    CutScope
+
+Where the cuts of a [`CutFamily`](@ref) are active.
+
+- `GLOBAL_SCOPE`: at every node of the tree, whichever node they were separated at.
+- `SUBTREE_SCOPE`: at the node they were separated at and its descendants only.
+"""
+@enum CutScope begin
+    GLOBAL_SCOPE
+    SUBTREE_SCOPE
+end
+
+"""
     CutFamily(
         name, separator;
-        scope = :global, level = 1,
+        scope = GLOBAL_SCOPE, level = 1,
         max_rounds = typemax(Int), max_cuts_per_round = typemax(Int)
     )
 
@@ -16,9 +29,7 @@ Inputs:
 - `name`: a `Symbol`, different for each family of a configuration.
 - `separator`: function, or any callable object, called as
   `separator(values, node)`. It returns a vector of [`SeparatedCut`](@ref).
-- `scope`: where the cuts are active. `:global` is every node of the tree,
-  whichever node they were separated at; `:subtree` is that node and its
-  descendants only.
+- `scope`: where the cuts are active; see [`CutScope`](@ref).
 - `level`: a positive integer, or a function of the [`NodeInfo`](@ref) that
   returns one, or `nothing` to leave the family out at this node. The families of
   level 1 are separated first.
@@ -33,20 +44,15 @@ An invalid setting throws an `ArgumentError`.
 struct CutFamily{F,L}
     name::Symbol
     separator::F
-    scope::Symbol
+    scope::CutScope
     level::L
     max_rounds::Int
     max_cuts_per_round::Int
     function CutFamily(
         name::Symbol, separator;
-        scope::Symbol = :global, level = 1,
+        scope::CutScope = GLOBAL_SCOPE, level = 1,
         max_rounds::Int = typemax(Int), max_cuts_per_round::Int = typemax(Int)
     )
-        if scope != :global && scope != :subtree
-            throw(ArgumentError(
-                "Cut family $name: scope must be :global or :subtree, got :$scope."
-            ))
-        end
         if !_check_level(name, level)
             _throw_invalid_level(name, level)
         end

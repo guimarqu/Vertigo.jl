@@ -37,6 +37,7 @@ export BPEvaluator, BPOutput
 export BPStatus, OPTIMAL, INFEASIBLE, NODE_LIMIT, TIME_LIMIT, UNBOUNDED,
     BRANCHING_INCOMPLETE, WEAK_DUAL_BOUND, SEARCH_INCOMPLETE
 export BranchCutPriceConfig, BranchCutPriceWorkspace, CutFamily, CutStatistics
+export CutScope, GLOBAL_SCOPE, SUBTREE_SCOPE
 export run_branch_and_price
 export BPDotLoggerContext
 

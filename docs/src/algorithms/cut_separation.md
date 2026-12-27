@@ -193,21 +193,21 @@ nothing # hide
 A cut is always valid for the whole problem. Its *scope* says at which nodes it is in
 the master:
 
-- `scope = :global`, the default: at every node of the tree, whichever node it was
+- `scope = GLOBAL_SCOPE`, the default: at every node of the tree, whichever node it was
   separated at, until the end of the search
-- `scope = :subtree`: only at the node it was separated at and below it. Vertigo removes
+- `scope = SUBTREE_SCOPE`: only at the node it was separated at and below it. Vertigo removes
   it when the search moves to another branch, and puts it back when it returns
 
 A global cut helps every node at once, but each one makes the master LP larger for the
-rest of the search. Choose `:subtree` for a family that finds many cuts deep in the
+rest of the search. Choose `SUBTREE_SCOPE` for a family that finds many cuts deep in the
 tree, which mostly cut off the master solutions of one branch.
 
 ```@example cuts
-CutFamily(:deep, no_cut; scope = :subtree)
+CutFamily(:deep, no_cut; scope = SUBTREE_SCOPE)
 nothing # hide
 ```
 
-A `:subtree` cut that also helps in another branch must be separated again there. So a
+A cut of `SUBTREE_SCOPE` that also helps in another branch must be separated again there. So a
 separator [with a state](@ref "With or without a state") must not remember the cuts it
 has returned in order to skip them: they may no longer be in the master.
 

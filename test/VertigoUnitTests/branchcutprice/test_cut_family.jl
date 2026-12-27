@@ -9,7 +9,6 @@ _no_cut(_values, _node) = SeparatedCut{VariableRef}[]
 
 function test_cut_family_settings()
     @testset "[cut_family] invalid settings are rejected" begin
-        @test_throws "must be :global or :subtree" CutFamily(:a, _no_cut; scope = :local)
         @test_throws "at least 1, got 0" CutFamily(:a, _no_cut; level = 0)
         @test_throws "at least 1, got 1.5" CutFamily(:a, _no_cut; level = 1.5)
         @test_throws "max_rounds" CutFamily(:a, _no_cut; max_rounds = 0)
@@ -30,7 +29,7 @@ function test_cut_family_settings()
         @test [family.name for family in config.cut_families] == [:a, :b]
         family = only(BranchCutPriceConfig(separator = _no_cut).cut_families)
         @test family.level == 1
-        @test family.scope == :global
+        @test family.scope == GLOBAL_SCOPE
     end
 end
 

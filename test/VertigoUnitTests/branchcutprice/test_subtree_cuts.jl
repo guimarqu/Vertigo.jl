@@ -31,10 +31,10 @@ _total_cut(x, w, rhs) = SeparatedCut{VariableRef}(
 # the cut, unless it is already in the master.
 function test_scope_of_cuts()
     not_at_root(node) = node.depth == 0 ? nothing : 1
-    for (scope, nb_cuts) in [(:global, 1), (:subtree, 2)],
+    for (scope, nb_cuts) in [(GLOBAL_SCOPE, 1), (SUBTREE_SCOPE, 2)],
         strategy in (DepthFirstStrategy(), DualBoundBestFirstStrategy())
 
-        @testset "[subtree_cuts] scope $scope, $(typeof(strategy))" begin
+        @testset "[subtree_cuts] $scope, $(typeof(strategy))" begin
             x, w, decomp = _three_covers()
             family = CutFamily(
                 :sum, (_values, _node) -> [_total_cut(x, w, 1.6)]; scope, level = not_at_root
@@ -55,7 +55,7 @@ function test_scope_of_cuts()
             CutFamily(:everywhere, (_values, _node) -> [_total_cut(x, w, 1.6)]),
             CutFamily(
                 :below, (_values, _node) -> [_total_cut(x, w, 1.8)];
-                scope = :subtree, level = not_at_root
+                scope = SUBTREE_SCOPE, level = not_at_root
             ),
         ])
 
