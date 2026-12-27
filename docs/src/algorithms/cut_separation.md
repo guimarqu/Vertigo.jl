@@ -66,7 +66,7 @@ Two arguments, `separator(values, node)`:
   current master solution. With `@dantzig_wolfe`, the keys are the
   `VariableRef`s of your JuMP model, so `values[y[k]]` reads the value of
   `y[k]`. A variable at zero may be absent: read it with `get(values, v, 0.0)`.
-- `node`: the [`Vertigo.SeparationNode`](@ref) being separated, with its depth,
+- `node`: the [`Vertigo.NodeInfo`](@ref) being separated, with its depth,
   its number and its branching constraints. To separate at the root only, return
   no cut when `node.depth > 0`.
 
@@ -122,7 +122,7 @@ end
 
 @variable(Model(), y[1:3])
 separator = cover_separator(y, [5, 4, 3], 8)
-root = Vertigo.SeparationNode{VariableRef}(0, 1, [])
+root = Vertigo.NodeInfo{VariableRef}(0, 1, [])
 cut = only(separator(Dict(y[1] => 1.0, y[2] => 0.5), root))
 @assert cut.coefficients == Dict(y[2] => 1.0, y[3] => 1.0) # hide
 cut.coefficients

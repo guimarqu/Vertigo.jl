@@ -264,10 +264,10 @@ end
 
 # Call the primal heuristic of the user on the master LP solution of the node.
 function _run_primal_heuristic!(
-    space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput
+    space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput, node_info
 )
     x = _original_values(space, ColGen.master_lp_primal_values(cg_output))
-    solution = space.primal_heuristic(x)
+    solution = space.primal_heuristic(x, node_info)
     if !isnothing(solution)
         _add_external_solution!(space, solution)
         _recompute_global_dual_bound!(space)

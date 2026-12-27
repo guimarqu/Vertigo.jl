@@ -63,7 +63,7 @@ Cheap to construct, copy, and compare.
 - `separator`: Function, or any callable object, that separates robust cuts
   (default: `nothing`). It is called with the master LP solution, an
   `OrderedDict` from original variables to values, and the
-  [`SeparationNode`](@ref). It returns a vector of [`SeparatedCut`](@ref).
+  [`NodeInfo`](@ref). It returns a vector of [`SeparatedCut`](@ref).
 - `max_cut_rounds::Int`: Maximum cut separation rounds per node
   (default: 0, the separator is never called).
 - `min_gap_improvement::Float64`: Minimum relative gap improvement to
@@ -83,8 +83,8 @@ Cheap to construct, copy, and compare.
   master; it is not a way to pass a pool of columns.
 - `primal_heuristic`: Function, or any callable object, called at each node
   that is about to be branched, with the master LP solution as an
-  `OrderedDict` from original variables to values. It returns a solution, or
-  `nothing` (default: `nothing`, no heuristic).
+  `OrderedDict` from original variables to values, and the [`NodeInfo`](@ref).
+  It returns a solution, or `nothing` (default: `nothing`, no heuristic).
 
 # External solutions
 A solution, initial or returned by `primal_heuristic`, is either:
@@ -97,7 +97,7 @@ A solution, initial or returned by `primal_heuristic`, is either:
 Vertigo computes the objective itself, and throws an `ArgumentError` if the
 solution violates a constraint of the master or of a subproblem.
 """
-struct BranchCutPriceConfig
+struct BranchCutPriceConfig{S,H}
     colgen::ColGen.ColGenConfig
     cg_log_level::Int
     strategy::Any
@@ -112,14 +112,14 @@ struct BranchCutPriceConfig
     rmp_min_interval::Float64
     rmp_node_limit::Union{Nothing,Int}
     time_limit::Float64
-    separator::Any
+    separator::S
     max_cut_rounds::Int
     min_gap_improvement::Float64
     branching_strategy::AbstractBranchingStrategy
     log_level::Int
     dot_file::Union{Nothing,String}
     initial_solution::Any
-    primal_heuristic::Any
+    primal_heuristic::H
     function BranchCutPriceConfig(;
         colgen::ColGen.ColGenConfig = ColGen.ColGenConfig(),
         cg_log_level::Int = 0,
@@ -165,7 +165,8 @@ struct BranchCutPriceConfig
         if !isnothing(rmp_node_limit) && rmp_node_limit < 1
             throw(ArgumentError("rmp_node_limit must be at least 1, got $rmp_node_limit"))
         end
-        new(colgen, cg_log_level, strategy, node_limit,
+        new{typeof(separator),typeof(primal_heuristic)}(
+            colgen, cg_log_level, strategy, node_limit,
             max_relaxed_branching_rows, tol,
             rmp_time_limit, rmp_time_ratio, rmp_min_time_limit,
             rmp_heuristic, rmp_frequency, rmp_min_interval, rmp_node_limit, time_limit,

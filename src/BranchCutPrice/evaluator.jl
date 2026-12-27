@@ -169,6 +169,20 @@ function _run_node_column_generation!(space::BranchCutPriceWorkspace)
     return cg_output
 end
 
+# The current node, as the cut separator and the primal heuristic receive it.
+function _node_info(space::BranchCutPriceWorkspace, depth)
+    X = orig_var_type(bp_decomp(space.ws))
+    branching = Pair{X,Union{MOI.LessThan{Float64},MOI.GreaterThan{Float64}}}[]
+    # The ids increase with the depth.
+    for (cut_id, row) in sort!(collect(space.cut_helper.active_cuts); by = first)
+        set = with_typed_ci(
+            ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), row
+        )
+        push!(branching, space.branching_cut_info[cut_id] => set)
+    end
+    return NodeInfo{X}(depth, space.nodes_explored, branching)
+end
+
 function TreeSearch.evaluate!(
     ::BPEvaluator, space::BranchCutPriceWorkspace, node
 )
@@ -176,11 +190,11 @@ function TreeSearch.evaluate!(
 
     _rebuild_branching_constraints!(space)
 
-    separation_node = _separation_node(space, node.depth)
+    node_info = _node_info(space, node.depth)
 
     # First CG + cut separation
     cg_output = _run_node_column_generation!(space)
-    nb_cuts = _separate_and_add_cuts!(space, cg_output, separation_node)
+    nb_cuts = _separate_and_add_cuts!(space, cg_output, node_info)
     lp = _master_lp_obj(cg_output)
     round = 0
     prev_lp = Inf
@@ -193,7 +207,7 @@ function TreeSearch.evaluate!(
         prev_lp = lp
         round += 1
         cg_output = _run_node_column_generation!(space)
-        nb_cuts = _separate_and_add_cuts!(space, cg_output, separation_node)
+        nb_cuts = _separate_and_add_cuts!(space, cg_output, node_info)
         lp = _master_lp_obj(cg_output)
     end
 
@@ -275,7 +289,7 @@ function TreeSearch.evaluate!(
 
     # Before the restricted master heuristic, which can combine its columns.
     if !isnothing(space.primal_heuristic) && !_time_is_up(space)
-        _run_primal_heuristic!(space, cg_output)
+        _run_primal_heuristic!(space, cg_output, node_info)
     end
 
     # Restricted master IP heuristic

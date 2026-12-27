@@ -86,9 +86,9 @@ whole search, and a column generation run stops at whichever comes first.
 BranchCutPriceConfig
 ```
 
-A separator receives a node and returns cuts:
+A separator and a primal heuristic receive the node; a separator returns cuts:
 
 ```@docs
-SeparationNode
+NodeInfo
 SeparatedCut
 ```

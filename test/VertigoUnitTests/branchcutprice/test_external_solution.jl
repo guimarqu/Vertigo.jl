@@ -195,7 +195,7 @@ struct FixedSolutionHeuristic{S}
     solution::S
 end
 
-(heuristic::FixedSolutionHeuristic)(_values) = heuristic.solution
+(heuristic::FixedSolutionHeuristic)(_values, _node) = heuristic.solution
 
 function test_primal_heuristic_callable_struct()
     @testset "[external_solution] the heuristic can be a callable struct" begin
@@ -214,7 +214,7 @@ function test_primal_heuristic()
     @testset "[external_solution] the heuristic gives the incumbent" begin
         model, decomp = _build_gap_with_slacks()
         received = []
-        function heuristic(x)
+        function heuristic(x, _node)
             push!(received, x)
             return _optimal_gap_solution(model)
         end
@@ -230,7 +230,7 @@ function test_primal_heuristic()
 
     @testset "[external_solution] a heuristic returning nothing changes nothing" begin
         _, decomp = _build_gap_with_slacks()
-        output = _run_bcp(decomp; primal_heuristic = x -> nothing, rmp_heuristic = false)
+        output = _run_bcp(decomp; primal_heuristic = (_x, _node) -> nothing, rmp_heuristic = false)
         @test output.status == Vertigo.OPTIMAL
         @test output.incumbent.obj_value ≈ 167.0 atol=1e-6
     end
