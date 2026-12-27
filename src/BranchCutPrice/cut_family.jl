@@ -3,7 +3,10 @@
 # SPDX-License-Identifier: MIT
 
 """
-    CutFamily(name, separator; level = 1, max_rounds = typemax(Int))
+    CutFamily(
+        name, separator;
+        level = 1, max_rounds = typemax(Int), max_cuts_per_round = typemax(Int)
+    )
 
 A family of cuts: a separator with a name and settings of its own. Give the
 families to [`BranchCutPriceConfig`](@ref) as `cut_families`.
@@ -16,6 +19,8 @@ Inputs:
   returns one, or `nothing` to leave the family out at this node. The families of
   level 1 are separated first.
 - `max_rounds`: maximum number of calls to the separator per node.
+- `max_cuts_per_round`: maximum number of cuts added per call. The most violated
+  ones are kept.
 
 The cuts must be valid for the whole problem, and not only below the node they are
 separated at.
@@ -27,8 +32,11 @@ struct CutFamily{F,L}
     separator::F
     level::L
     max_rounds::Int
+    max_cuts_per_round::Int
     function CutFamily(
-        name::Symbol, separator; level = 1, max_rounds::Int = typemax(Int)
+        name::Symbol, separator;
+        level = 1,
+        max_rounds::Int = typemax(Int), max_cuts_per_round::Int = typemax(Int)
     )
         if !_check_level(name, level)
             _throw_invalid_level(name, level)
@@ -36,7 +44,14 @@ struct CutFamily{F,L}
         if max_rounds < 1
             throw(ArgumentError("Cut family $name: max_rounds must be at least 1, got $max_rounds."))
         end
-        return new{typeof(separator),typeof(level)}(name, separator, level, max_rounds)
+        if max_cuts_per_round < 1
+            throw(ArgumentError(
+                "Cut family $name: max_cuts_per_round must be at least 1, got $max_cuts_per_round."
+            ))
+        end
+        return new{typeof(separator),typeof(level)}(
+            name, separator, level, max_rounds, max_cuts_per_round
+        )
     end
 end
 

@@ -106,6 +106,14 @@ end
 # only discarded because the master solution satisfies it.
 _is_in_master(_space, _cut) = false
 
+# The cuts to add to the master, the most violated first.
+function _new_violated_cuts(space, cuts, x)
+    new_cuts = filter(cuts) do cut
+        _cut_violation(cut, x) > CUT_VIOLATION_TOL && !_is_in_master(space, cut)
+    end
+    return sort(new_cuts; by = cut -> _cut_violation(cut, x), rev = true)
+end
+
 """
     _separate_and_add_cuts!(space, families, node_info) -> Vector{Int}
 
@@ -126,19 +134,19 @@ function _separate_family!(space::BranchCutPriceWorkspace, family, x, node_info)
     start = time_ns()
     cuts = family.separator(x, node_info)
     separation_time = (time_ns() - start) / 1e9
-    nb_cuts = 0
     for cut in cuts
         _check_cut_variables(bp_decomp(space.ws), cut)
-        if _cut_violation(cut, x) > CUT_VIOLATION_TOL && !_is_in_master(space, cut)
-            _add_robust_cut!(space, cut)
-            nb_cuts += 1
-        end
+    end
+    new_cuts = _new_violated_cuts(space, cuts, x)
+    nb_cuts = min(length(new_cuts), family.max_cuts_per_round)
+    for cut in new_cuts[1:nb_cuts]
+        _add_robust_cut!(space, cut)
     end
     statistics = space.cut_statistics[family.name]
     statistics.calls += 1
     statistics.successful_calls += nb_cuts > 0
     statistics.cuts += nb_cuts
-    statistics.discarded_cuts += length(cuts) - nb_cuts
+    statistics.discarded_cuts += length(cuts) - length(new_cuts)
     statistics.separation_time += separation_time
     return nb_cuts
 end
