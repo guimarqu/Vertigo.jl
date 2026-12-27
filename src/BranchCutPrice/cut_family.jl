@@ -36,8 +36,8 @@ struct CutFamily{F,L}
         if validity != :global
             throw(ArgumentError("Cut family $name: validity must be :global, got :$validity."))
         end
-        if level isa Integer
-            _check_level(name, level)
+        if !_check_level(name, level)
+            _throw_invalid_level(name, level)
         end
         if max_rounds < 1
             throw(ArgumentError("Cut family $name: max_rounds must be at least 1, got $max_rounds."))
@@ -46,11 +46,15 @@ struct CutFamily{F,L}
     end
 end
 
-function _check_level(name, level)
-    if level < 1
-        throw(ArgumentError("Cut family $name: the level must be at least 1, got $level."))
-    end
-    return level
+# Whether a level is valid. The value that a function returns is checked at each node.
+_check_level(_name, level::Integer) = level >= 1
+_check_level(_name, ::Function) = true
+_check_level(_name, _level) = false
+
+function _throw_invalid_level(name, level)
+    throw(ArgumentError(
+        "Cut family $name: the level must be an integer of at least 1, got $level."
+    ))
 end
 
 _level_at_node(family::CutFamily{<:Any,<:Integer}, _node_info) = family.level
@@ -60,7 +64,10 @@ function _level_at_node(family::CutFamily, node_info)
     if isnothing(level)
         return nothing
     end
-    return _check_level(family.name, level)
+    if !_check_level(family.name, level)
+        _throw_invalid_level(family.name, level)
+    end
+    return level
 end
 
 # The families of a configuration, as a tuple so that each one keeps its type.
