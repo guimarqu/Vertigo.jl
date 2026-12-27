@@ -107,6 +107,8 @@ public TreeSearchLoggerContext
 
 # Robust cut separation
 export SeparatedCut
-public SeparationNode
+
+# Node given to the cut separator and the primal heuristic
+public NodeInfo
 
 end # module Vertigo

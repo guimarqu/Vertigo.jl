@@ -2,7 +2,7 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.BranchCutPrice: _separate_and_add_cuts!, _add_robust_cut!, _separation_node
+using Vertigo.BranchCutPrice: _separate_and_add_cuts!, _add_robust_cut!, _node_info
 using Vertigo.ColGen: DualMoiSolution, MasterDualSolution, TaggedCI,
     _compute_sp_reduced_costs
 
@@ -35,7 +35,7 @@ function test_cut_separation_after_column_insertion()
         column = MOI.add_variable(space.backend)
         MOI.add_constraint(space.backend, column, MOI.GreaterThan(0.0))
 
-        @test _separate_and_add_cuts!(space, cg_output, _separation_node(space, 0)) == 0
+        @test _separate_and_add_cuts!(space, cg_output, _node_info(space, 0)) == 0
 
         # The point to separate assigns every task exactly once.
         x = only(separated)
@@ -129,7 +129,7 @@ function test_original_values_pure_master_variable()
             return SeparatedCut{VariableRef}[]
         end
         received = []
-        primal_heuristic = function (values)
+        primal_heuristic = function (values, _node)
             push!(received, values)
             return nothing
         end
@@ -146,11 +146,12 @@ function test_original_values_pure_master_variable()
     end
 end
 
-function test_separation_node()
-    @testset "[cut_separation] the separator receives the node" begin
+function test_node_info()
+    @testset "[cut_separation] the separator and the heuristic receive the node" begin
         # The root LP takes x[1] = 1 and x[2] = 1/2, so x[2] is branched on. Node
         # 2, x[2] <= 0, costs 3 + 5 = 8: the incumbent x = (1, 1), of cost 7,
-        # closes it before the separation. Node 3, x[2] >= 1, is separated.
+        # closes it before the separation. Node 3, x[2] >= 1, is separated, then
+        # branched on x[1]: the heuristic runs at the same two nodes.
         model = Model(HiGHS.Optimizer)
         set_silent(model)
         @variable(model, x[k in 1:2], Bin)
@@ -167,8 +168,13 @@ function test_separation_node()
             push!(nodes, node)
             return SeparatedCut{VariableRef}[]
         end
+        heuristic_nodes = []
+        function primal_heuristic(_values, node)
+            push!(heuristic_nodes, node)
+            return nothing
+        end
         config = BranchCutPriceConfig(;
-            separator, max_cut_rounds = 1, rmp_heuristic = false
+            separator, primal_heuristic, max_cut_rounds = 1, rmp_heuristic = false
         )
 
         output = run_branch_and_price(BranchCutPriceWorkspace(decomp, config))
@@ -181,6 +187,10 @@ function test_separation_node()
         @test nodes[2].depth == 1
         @test nodes[2].number == 3
         @test only(nodes[2].branching) == (x[2] => MOI.GreaterThan(1.0))
+        @test [node.number for node in heuristic_nodes] == [1, 3]
+        @test [node.depth for node in heuristic_nodes] == [0, 1]
+        @test isempty(heuristic_nodes[1].branching)
+        @test only(heuristic_nodes[2].branching) == (x[2] => MOI.GreaterThan(1.0))
     end
 end
 
@@ -230,6 +240,6 @@ function test_cut_separation()
     test_cut_separation_max_cut_rounds()
     test_cut_separation_pure_master_variable()
     test_original_values_pure_master_variable()
-    test_separation_node()
+    test_node_info()
     test_cut_separation_setup_variable()
 end

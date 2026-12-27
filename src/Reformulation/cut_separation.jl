@@ -20,22 +20,3 @@ struct SeparatedCut{X}
         MOI.EqualTo{Float64}
     }
 end
-
-"""
-    SeparationNode{X}
-
-The node of the search tree where a separator is called: the second argument
-that a separator receives.
-
-# Fields
-- `depth`: depth in the tree, 0 at the root.
-- `number`: position in the order of exploration, 1 at the root.
-- `branching`: the branching constraints of the node and of its ancestors, the
-  oldest first, as `original variable => set` pairs. The set is a `LessThan` or
-  a `GreaterThan`.
-"""
-struct SeparationNode{X}
-    depth::Int
-    number::Int
-    branching::Vector{Pair{X,Union{MOI.LessThan{Float64},MOI.GreaterThan{Float64}}}}
-end
