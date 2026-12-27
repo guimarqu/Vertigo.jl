@@ -91,6 +91,10 @@ function test_branch_and_price()
         @test output.nodes_explored > 1
     end
 
+    @testset "[branch_and_price] the search is best bound first by default" begin
+        @test BranchCutPriceConfig().strategy isa DualBoundBestFirstStrategy
+    end
+
     @testset "[branch_and_price] small GAP finds integer solution" begin
         inst = random_gap_instance(2, 4; seed=42)
         decomp = build_gap_decomp(inst)
