@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Nablarise. All rights reserved.
+# Author: Guillaume Marques <guillaume@nablarise.com>
+# SPDX-License-Identifier: MIT
+
+"""
+    CutFamily(name, separator; validity, level = 1, max_rounds = typemax(Int))
+
+A family of cuts: a separator with a name and settings of its own. Give the
+families to [`BranchCutPriceConfig`](@ref) as `cut_families`.
+
+Inputs:
+- `name`: a `Symbol`, different for each family of a configuration.
+- `separator`: function, or any callable object, called as
+  `separator(values, node)`. It returns a vector of [`SeparatedCut`](@ref).
+- `validity`: where the cuts are valid. `:global` is the whole problem. It has
+  no default, since cuts that are valid in a part of the tree only would remove
+  solutions.
+- `level`: a positive integer, or a function of the [`NodeInfo`](@ref) that
+  returns one, or `nothing` to leave the family out at this node. The families of
+  level 1 are separated first.
+- `max_rounds`: maximum number of calls to the separator per node.
+
+An invalid setting throws an `ArgumentError`.
+"""
+struct CutFamily{F,L}
+    name::Symbol
+    separator::F
+    level::L
+    max_rounds::Int
+    function CutFamily(
+        name::Symbol, separator; validity::Symbol, level = 1, max_rounds::Int = typemax(Int)
+    )
+        if validity == :subtree
+            throw(ArgumentError("Cut family $name: validity = :subtree is not supported yet."))
+        end
+        if validity != :global
+            throw(ArgumentError("Cut family $name: validity must be :global, got :$validity."))
+        end
+        if level isa Integer
+            _check_level(name, level)
+        end
+        if max_rounds < 1
+            throw(ArgumentError("Cut family $name: max_rounds must be at least 1, got $max_rounds."))
+        end
+        return new{typeof(separator),typeof(level)}(name, separator, level, max_rounds)
+    end
+end
+
+function _check_level(name, level)
+    if level < 1
+        throw(ArgumentError("Cut family $name: the level must be at least 1, got $level."))
+    end
+    return level
+end
+
+_level_at_node(family::CutFamily{<:Any,<:Integer}, _node_info) = family.level
+
+function _level_at_node(family::CutFamily, node_info)
+    level = family.level(node_info)
+    if isnothing(level)
+        return nothing
+    end
+    return _check_level(family.name, level)
+end
+
+# The families of a configuration, as a tuple so that each one keeps its type.
+function _cut_families(separator, cut_families)
+    if isnothing(separator)
+        families = Tuple(cut_families)
+        if !allunique(family.name for family in families)
+            throw(ArgumentError("Two cut families have the same name."))
+        end
+        return families
+    end
+    if !isempty(cut_families)
+        throw(ArgumentError("Pass either separator or cut_families, not both."))
+    end
+    return (CutFamily(:separator, separator; validity = :global),)
+end
+
+# The levels with a family that has calls left, in increasing order.
+function _available_levels(family_levels, calls_left)
+    levels = Int[]
+    for (level, calls) in zip(family_levels, calls_left)
+        if !isnothing(level) && calls > 0
+            push!(levels, level)
+        end
+    end
+    return unique!(sort!(levels))
+end
+
+_first_level(levels) = isempty(levels) ? nothing : first(levels)
+
+# After a useful round, the master solution has changed: the easy families may
+# find cuts again, and they cost less.
+function _next_level(level, levels, is_useful)
+    if is_useful
+        return _first_level(levels)
+    end
+    position = findfirst(>(level), levels)
+    return isnothing(position) ? nothing : levels[position]
+end

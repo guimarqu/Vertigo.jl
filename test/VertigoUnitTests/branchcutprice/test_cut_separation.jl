@@ -2,7 +2,8 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.BranchCutPrice: _separate_and_add_cuts!, _add_robust_cut!, _node_info
+using Vertigo.BranchCutPrice: _separate_and_add_cuts!, _add_robust_cut!,
+    _check_cut_variables, _node_info
 using Vertigo.ColGen: DualMoiSolution, MasterDualSolution, TaggedCI,
     _compute_sp_reduced_costs
 
@@ -35,7 +36,7 @@ function test_cut_separation_after_column_insertion()
         column = MOI.add_variable(space.backend)
         MOI.add_constraint(space.backend, column, MOI.GreaterThan(0.0))
 
-        @test _separate_and_add_cuts!(space, cg_output, _node_info(space, 0)) == 0
+        @test _separate_and_add_cuts!(space, space.cut_families, _node_info(space, 0)) == 0
 
         # The point to separate assigns every task exactly once.
         x = only(separated)
@@ -104,7 +105,7 @@ function test_cut_separation_pure_master_variable()
 
         @variable(Model(), other)
         unknown = SeparatedCut{VariableRef}(Dict(other => 1.0), MOI.GreaterThan(1.0))
-        @test_throws "not a variable of the decomposition" _add_robust_cut!(space, unknown)
+        @test_throws "not a variable of the decomposition" _check_cut_variables(decomp, unknown)
     end
 end
 
