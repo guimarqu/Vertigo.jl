@@ -10,7 +10,7 @@
 # - dual smoothing, `smoothing_alpha` ([Dual smoothing](@ref))
 # - a known solution, `initial_solution`
 #   ([Starting from known solutions](07_external_solutions.md))
-# - best-bound-first node selection, `strategy`
+# - depth-first node selection, `strategy`
 #   ([Branch-cut-and-price](@ref))
 #
 # Each is tried alone on top of the defaults, then all together except the
@@ -78,15 +78,15 @@ nothing #hide
 
 # ## The runs
 
-best_first = Vertigo.TreeSearch.DualBoundBestFirstStrategy()
+depth_first = Vertigo.TreeSearch.DepthFirstStrategy()
 runs = [
     "defaults" => solve(),
     "KnapsackPricer" => solve(knapsack_pricer = true),
     "subgradient (50)" => solve(colgen = ColGenConfig(silent = true, subgradient_iterations = 50)),
     "smoothing (0.5)" => solve(colgen = ColGenConfig(silent = true, smoothing_alpha = 0.5)),
     "known solution" => solve(known = true),
-    "best bound first" => solve(strategy = best_first),
-    "all but the known solution" => solve(knapsack_pricer = true, strategy = best_first,
+    "depth first" => solve(strategy = depth_first),
+    "all but the known solution" => solve(knapsack_pricer = true,
         colgen = ColGenConfig(silent = true, subgradient_iterations = 50, smoothing_alpha = 0.5)),
 ]
 for (_, run) in runs #hide

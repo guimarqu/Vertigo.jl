@@ -45,15 +45,16 @@ flowchart([ # hide
 
 The search keeps the open nodes and picks the next one with a **search
 strategy**, the `strategy` setting of [`BranchCutPriceConfig`](@ref).
-Depth first, the default, dives towards integer solutions and keeps few
-nodes open; best bound first raises the global bound fastest. The strategies
-are not exported, so they are written with their module:
+Best bound first, the default, raises the global bound fastest; depth first
+keeps few nodes open, but can stay for a long time in a part of the tree that
+holds no good solution. The strategies are not exported, so they are written
+with their module:
 
 | Strategy | Picks |
 |:---|:---|
-| `Vertigo.TreeSearch.DepthFirstStrategy()` | the last child created (default) |
+| `Vertigo.TreeSearch.DepthFirstStrategy()` | the first child of the last branched node |
 | `Vertigo.TreeSearch.BreadthFirstStrategy()` | the oldest open node |
-| `Vertigo.TreeSearch.DualBoundBestFirstStrategy()` | the open node with the best bound |
+| `Vertigo.TreeSearch.DualBoundBestFirstStrategy()` | the open node with the best bound (default) |
 | `Vertigo.TreeSearch.BeamSearchStrategy(inner, width)` | the best `width` children per level, by a best-first `inner` strategy |
 | `Vertigo.TreeSearch.LimitedDiscrepancyStrategy(inner, max)` | nodes reached with at most `max` departures from the preferred child |
 
