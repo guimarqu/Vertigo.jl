@@ -46,12 +46,12 @@ mutable struct BranchCutPriceWorkspace{Ws,B,F,H} <: TreeSearch.AbstractSearchSpa
     cut_tracker::MathOptState.LocalCutTracker
     cut_helper::MathOptState.LocalCutTrackerHelper
     branching_cut_info::Dict{Int,Any}
-    # Size of the column pool when each branching constraint was created: its
-    # terms hold these columns.
-    branching_cut_nb_columns::Dict{Int,Int}
-    # For each branching row in the master, how many of the first columns of the
-    # pool have their coefficient in it.
-    branching_row_nb_columns::Dict{TaggedCI,Int}
+    # By cut id. The terms of a branching constraint only cover the columns that
+    # were in the pool when it was created.
+    pool_size_at_branching_creation::Dict{Int,Int}
+    # Only for the branching rows in the master since the last node: each one
+    # covers all the columns that were in the pool at that time.
+    pool_size_at_last_row_update::Dict{TaggedCI,Int}
     id_counter::TreeSearch.NodeIdCounter
     incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
     last_ip_incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
@@ -322,7 +322,7 @@ function TreeSearch.branch!(space::BranchCutPriceWorkspace, node)
     )
     for (cut_id, ov) in cut_info
         space.branching_cut_info[cut_id] = ov
-        space.branching_cut_nb_columns[cut_id] = nb_columns(bp_pool(space.ws))
+        space.pool_size_at_branching_creation[cut_id] = nb_columns(bp_pool(space.ws))
     end
     children[1].user_data.branching_var = orig_var
     children[1].user_data.parent_lp_obj = parent_lp
