@@ -15,16 +15,7 @@ function _build_cut_saf(decomp, pool, master, cut)
     terms = MOI.ScalarAffineTerm{Float64}[]
     for (col_var, rec) in columns(pool)
         MOI.is_valid(master, col_var) || continue
-        sp_id = column_sp_id(rec)
-        coeff = 0.0
-        for (sp_var, val) in column_nonzero_entries(rec)
-            ov = mapped_original_var(decomp, sp_id, sp_var)
-            ov === nothing && continue
-            c = get(cut.coefficients, ov, 0.0)
-            if !iszero(c)
-                coeff += c * val
-            end
-        end
+        coeff = _cut_column_coefficient(decomp, cut.coefficients, rec)
         if !iszero(coeff)
             push!(terms, MOI.ScalarAffineTerm(coeff, col_var))
         end
@@ -36,6 +27,17 @@ function _build_cut_saf(decomp, pool, master, cut)
         end
     end
     return MOI.ScalarAffineFunction(terms, 0.0)
+end
+
+function _cut_column_coefficient(decomp, cut_coefficients, rec)
+    coeff = 0.0
+    for (sp_var, val) in column_nonzero_entries(rec)
+        orig_var = mapped_original_var(decomp, column_sp_id(rec), sp_var)
+        if !isnothing(orig_var)
+            coeff += get(cut_coefficients, orig_var, 0.0) * val
+        end
+    end
+    return coeff
 end
 
 """
@@ -51,10 +53,9 @@ function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     )
     ci = MOI.add_constraint(space.backend, saf, cut.set)
     tagged = TaggedCI(ci)
-    push!(
-        bp_robust_cuts(ws),
-        ColGen.ActiveRobustCut(tagged, cut.coefficients)
-    )
+    active_cut = ColGen.ActiveRobustCut(tagged, cut.coefficients)
+    push!(space.global_cuts, active_cut)
+    push!(bp_robust_cuts(ws), active_cut)
     return tagged
 end
 
@@ -72,6 +73,7 @@ function _add_subtree_cut!(space::BranchCutPriceWorkspace, node, cut::SeparatedC
     push!(forward_diff.add_cuts, addition)
     push!(backward_diff.remove_cuts, MathOptState.RemoveLocalCutChange(local_cut))
     space.subtree_cut_coefficients[cut_id] = cut.coefficients
+    space.local_cut_nb_columns[cut_id] = nb_columns(bp_pool(ws))
     row = space.cut_helper.active_cuts[cut_id]
     push!(bp_robust_cuts(ws), ColGen.ActiveRobustCut(row, cut.coefficients))
     return row

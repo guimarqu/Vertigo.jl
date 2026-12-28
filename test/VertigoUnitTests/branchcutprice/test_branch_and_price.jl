@@ -463,7 +463,7 @@ function test_branch_and_price()
         )
 
         Vertigo.TreeSearch.transition!(space, root, up)
-        Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
+        Vertigo.BranchCutPrice._rebuild_local_rows!(space)
 
         (bc,) = Vertigo.Branching.bp_branching_constraints(ws)
         f = Vertigo.Reformulation.with_typed_ci(bc.constraint_index) do ci
@@ -501,7 +501,7 @@ function test_branch_and_price()
         end
         function visit!(from, to)
             Vertigo.TreeSearch.transition!(space, from, to)
-            Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
+            Vertigo.BranchCutPrice._rebuild_local_rows!(space)
         end
         function row_coefficients()
             (bc,) = Vertigo.Branching.bp_branching_constraints(ws)
@@ -517,7 +517,7 @@ function test_branch_and_price()
         )
         for (cut_id, ov) in cut_info
             space.branching_cut_info[cut_id] = ov
-            space.branching_cut_nb_columns[cut_id] = 1
+            space.local_cut_nb_columns[cut_id] = 1
         end
 
         visit!(root, up)

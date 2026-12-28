@@ -2,8 +2,8 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.BranchCutPrice: _add_subtree_cut!, _rebuild_branching_constraints!,
-    _update_subtree_cuts!, create_branching_children
+using Vertigo.BranchCutPrice: _add_subtree_cut!, _rebuild_local_rows!,
+    create_branching_children
 
 # The optimum is x = (1, 1, 0), of cost 7. The root LP takes x = (1, 1/2, 0),
 # so the search branches on x[2].
@@ -74,10 +74,19 @@ function _row_coefficients(space, row)
     return Dict(term.variable => term.coefficient for term in f.terms)
 end
 
+# The column of the subproblem of `orig_var` that takes it once.
+function _add_unit_column!(space, orig_var)
+    ws = space.ws
+    sp_id, sp_var = Vertigo.Reformulation.mapped_subproblem_var(ws.decomp, orig_var)
+    sol = Vertigo.Reformulation._SpSolution(sp_id, -1.0, [(sp_var, 1.0)])
+    return Vertigo.ColGen._insert_column!(
+        ws, Vertigo.ColGen.Phase2(), Vertigo.ColGen.PricingPrimalSolution(sp_id, sol)
+    )
+end
+
 function _enter_node!(space, current, next)
     Vertigo.TreeSearch.transition!(space, current, next)
-    _rebuild_branching_constraints!(space)
-    _update_subtree_cuts!(space)
+    _rebuild_local_rows!(space)
     return next
 end
 
@@ -96,7 +105,9 @@ function test_subtree_cut_leaves_and_returns()
         )
 
         _enter_node!(space, root, down)
+        before_cut = _add_unit_column!(space, x[1])
         _add_subtree_cut!(space, down, _total_cut(x, w, 1.6))
+        with_cut = _add_unit_column!(space, x[2])
 
         @test length(ws.robust_cuts) == 2
         @test length(ws.branching_constraints) == 1
@@ -108,23 +119,22 @@ function test_subtree_cut_leaves_and_returns()
         @test only(ws.robust_cuts).constraint_index == global_row
         @test _node_info(space, 1).branching == [x[2] => MOI.GreaterThan(1.0)]
 
-        # The column x[3] = 1, generated while the cut is out of the master.
-        sp_id, sp_var = Vertigo.Reformulation.mapped_subproblem_var(decomp, x[3])
-        sol = Vertigo.Reformulation._SpSolution(sp_id, -1.0, [(sp_var, 1.0)])
-        column = Vertigo.ColGen._insert_column!(
-            ws, Vertigo.ColGen.Phase2(), Vertigo.ColGen.PricingPrimalSolution(sp_id, sol)
-        )
+        without_cut = _add_unit_column!(space, x[3])
         _enter_node!(space, up, down)
 
         @test length(ws.robust_cuts) == 2
         returned = only(cut for cut in ws.robust_cuts if cut.constraint_index != global_row)
         @test returned.coefficients == _total_cut(x, w, 1.6).coefficients
-        @test _row_coefficients(space, returned.constraint_index)[column] ≈ 1.0 atol=1e-10
+        coefficients = _row_coefficients(space, returned.constraint_index)
+        @test coefficients[before_cut] ≈ 1.0 atol=1e-10
+        @test coefficients[with_cut] ≈ 1.0 atol=1e-10
+        @test coefficients[without_cut] ≈ 1.0 atol=1e-10
         @test length(ws.branching_constraints) == 1
 
         # Entering the same node again adds nothing.
-        _update_subtree_cuts!(space)
+        _rebuild_local_rows!(space)
         @test length(ws.robust_cuts) == 2
+        @test _row_coefficients(space, returned.constraint_index) == coefficients
     end
 end
 

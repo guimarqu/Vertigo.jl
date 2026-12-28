@@ -10,19 +10,25 @@ node and returns CUTOFF, FEASIBLE, or BRANCH.
 """
 struct BPEvaluator <: TreeSearch.AbstractNodeEvaluator end
 
-function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
-    bcs = bp_branching_constraints(space.ws)
-    empty!(bcs)
+# Give column generation the rows of the current node: the global cuts, and the
+# local rows that are in the master, branching constraints and subtree cuts.
+function _rebuild_local_rows!(space::BranchCutPriceWorkspace)
+    branching_constraints = empty!(bp_branching_constraints(space.ws))
+    robust_cuts = copy!(bp_robust_cuts(space.ws), space.global_cuts)
     row_nb_columns = Dict{TaggedCI,Int}()
     for (cut_id, ci) in space.cut_helper.active_cuts
+        nb_columns_in_row = _nb_columns_in_row(space, cut_id, ci)
         if haskey(space.branching_cut_info, cut_id)
-            ov = space.branching_cut_info[cut_id]
-            push!(bcs, ColGen.ActiveBranchingConstraint(ci, ov))
-            _add_missing_column_coefficients!(space, ci, ov, _nb_columns_in_row(space, cut_id, ci))
-            row_nb_columns[ci] = nb_columns(bp_pool(space.ws))
+            row = ColGen.ActiveBranchingConstraint(ci, space.branching_cut_info[cut_id])
+            push!(branching_constraints, row)
+        else
+            row = ColGen.ActiveRobustCut(ci, space.subtree_cut_coefficients[cut_id])
+            push!(robust_cuts, row)
         end
+        _add_missing_column_coefficients!(space, row, nb_columns_in_row)
+        row_nb_columns[ci] = nb_columns(bp_pool(space.ws))
     end
-    space.branching_row_nb_columns = row_nb_columns
+    space.local_row_nb_columns = row_nb_columns
     return
 end
 
@@ -31,8 +37,8 @@ end
 # its constraint was created. MOI never reuses the index of a deleted row, so an
 # index already seen is still the same row.
 function _nb_columns_in_row(space::BranchCutPriceWorkspace, cut_id, ci)
-    at_creation = get(space.branching_cut_nb_columns, cut_id, 0)
-    return get(space.branching_row_nb_columns, ci, at_creation)
+    at_creation = get(space.local_cut_nb_columns, cut_id, 0)
+    return get(space.local_row_nb_columns, ci, at_creation)
 end
 
 # The columns generated in other nodes, while the row was not in the master, get
@@ -40,59 +46,24 @@ end
 # breaks the constraint is allowed, so the pricing finds it again and it is
 # refused as a duplicate.
 function _add_missing_column_coefficients!(
-    space::BranchCutPriceWorkspace, row, orig_var, nb_columns_in_row
+    space::BranchCutPriceWorkspace, row, nb_columns_in_row
 )
     decomp = bp_decomp(space.ws)
-    model = bp_master_model(space.ws)
     for (col_var, rec) in columns_after(bp_pool(space.ws), nb_columns_in_row)
-        coeff = compute_branching_column_coefficient(
-            decomp, orig_var, column_sp_id(rec), rec.solution
-        )
+        coeff = _column_coefficient(decomp, row, rec)
         if !iszero(coeff)
-            with_typed_ci(row) do ci
-                MOI.modify(model, ci, MOI.ScalarCoefficientChange(col_var, coeff))
+            with_typed_ci(row.constraint_index) do ci
+                MOI.modify(space.backend, ci, MOI.ScalarCoefficientChange(col_var, coeff))
             end
         end
     end
     return
 end
 
-# Make the robust cuts of column generation those of the current node: the global
-# ones, and the subtree cuts that are in the master.
-function _update_subtree_cuts!(space::BranchCutPriceWorkspace)
-    robust_cuts = bp_robust_cuts(space.ws)
-    filter!(robust_cuts) do cut
-        with_typed_ci(ci -> MOI.is_valid(space.backend, ci), cut.constraint_index)
-    end
-    known_rows = Set(cut.constraint_index for cut in robust_cuts)
-    for (cut_id, row) in space.cut_helper.active_cuts
-        is_subtree_cut = haskey(space.subtree_cut_coefficients, cut_id)
-        if is_subtree_cut && !(row in known_rows)
-            coefficients = space.subtree_cut_coefficients[cut_id]
-            push!(robust_cuts, ColGen.ActiveRobustCut(row, coefficients))
-            _update_cut_row!(space, row, coefficients)
-        end
-    end
-    return
-end
-
-# As for a branching constraint, the columns generated while the cut was out of
-# the master get their coefficient here.
-function _update_cut_row!(space::BranchCutPriceWorkspace, row, coefficients)
-    ws = space.ws
-    set = with_typed_ci(ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), row)
-    cut = SeparatedCut(coefficients, set)
-    saf = _build_cut_saf(bp_decomp(ws), bp_pool(ws), space.backend, cut)
-    with_typed_ci(row) do ci
-        for term in saf.terms
-            MOI.modify(
-                space.backend, ci,
-                MOI.ScalarCoefficientChange(term.variable, term.coefficient)
-            )
-        end
-    end
-    return
-end
+_column_coefficient(decomp, row::ColGen.ActiveBranchingConstraint, rec) =
+    compute_branching_column_coefficient(decomp, row.orig_var, column_sp_id(rec), rec.solution)
+_column_coefficient(decomp, row::ColGen.ActiveRobustCut, rec) =
+    _cut_column_coefficient(decomp, row.coefficients, rec)
 
 # Distance between a bound and the incumbent within which they are equal. The
 # noise of a value grows with it, unless the bounds are rounded to integers.
@@ -256,8 +227,7 @@ function TreeSearch.evaluate!(
 )
     space.nodes_explored += 1
 
-    _rebuild_branching_constraints!(space)
-    _update_subtree_cuts!(space)
+    _rebuild_local_rows!(space)
 
     node_info = _node_info(space, node.depth)
 
