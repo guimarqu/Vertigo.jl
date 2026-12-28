@@ -170,7 +170,7 @@ solution_summary(model)
 # one copy, and its value in the master is the number of copies that follow it.
 #
 # A fleet small enough to read: 7 tasks, two types of capacity 5, and a
-# rental cost of 5 per copy. Solve it by branch-and-price:
+# rental cost of 5 per copy. Solve it by branch-and-price, depth first:
 
 data = (; VertigoDoc.small_gap()..., capacity = [5, 5])
 tasks = axes(data.cost, 2)
@@ -183,13 +183,22 @@ decomposition, _ = @dantzig_wolfe model begin
     assign[_] => master()
     knapsack[k] => subproblem(k)
 end
-optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, BranchCutPriceConfig())
+config = BranchCutPriceConfig(strategy = Vertigo.TreeSearch.DepthFirstStrategy())
+optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
 set_optimizer(model, optimizer)
 optimize!(model)
 @assert termination_status(model) == MOI.OPTIMAL #hide
 @assert objective_value(model) ≈ 78 #hide
 solution_summary(model)
 
+# Why depth first: when the columns of identical copies mix, a node can have
+# integral variables but fractional columns, and Vertigo cannot branch there.
+# On this fleet, the default search, best bound first, meets such nodes before it
+# finds the optimum, and ends with status `BRANCHING_INCOMPLETE` (see
+# [When nothing can be branched on](@ref)). Depth first finds the optimum, 78,
+# which closes them. This is not a rule: on another instance, it can be the
+# opposite.
+#
 # The optimizer keeps the best integer solution, whose `non_zero_integral`
 # lists the columns used, each with its number of copies. `columns` gives the
 # content of a column, in the variables of the subproblem, and

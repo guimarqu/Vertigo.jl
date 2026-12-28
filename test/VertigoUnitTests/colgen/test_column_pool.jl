@@ -84,6 +84,26 @@ function test_column_pool_get_column_solution_missing()
     end
 end
 
+function test_column_pool_columns_after()
+    @testset "[column_pool] columns_after gives the latest columns, oldest first" begin
+        pool = ColumnPool()
+        sp_id = PricingSubproblemId(1)
+        col_vars = MOI.VariableIndex.([102, 100, 101])
+        for (value, col_var) in enumerate(col_vars)
+            sol = Vertigo.Reformulation._SpSolution(
+                sp_id, 0.0, [(MOI.VariableIndex(1), Float64(value))]
+            )
+            record_column!(pool, col_var, sp_id, sol, 0.0)
+        end
+
+        @test Vertigo.Reformulation.nb_columns(pool) == 3
+        for n in 0:3
+            latest = Vertigo.Reformulation.columns_after(pool, n)
+            @test [col_var for (col_var, _) in latest] == col_vars[n+1:end]
+        end
+    end
+end
+
 function test_column_pool_columns_for_subproblem()
     @testset "[column_pool] columns_for_subproblem" begin
         pool = ColumnPool()
@@ -215,6 +235,7 @@ function test_column_pool()
     test_fingerprint_order_independent()
     test_column_pool_record_and_retrieve()
     test_column_pool_get_column_solution_missing()
+    test_column_pool_columns_after()
     test_column_pool_columns_for_subproblem()
     test_column_pool_columns_iterator()
     test_column_pool_has_column_duplicate()
