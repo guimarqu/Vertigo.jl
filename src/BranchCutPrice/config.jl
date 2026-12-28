@@ -18,7 +18,8 @@ Cheap to construct, copy, and compare.
 - `cg_log_level::Int`: CG-iteration logger verbosity. `0` uses a bare
   `ColGenWorkspace`; values `> 0` wrap it in a `ColGenLoggerWorkspace`
   with that level (default: `0`).
-- `strategy`: Tree search strategy (default: `DepthFirstStrategy()`).
+- `strategy`: Tree search strategy (default:
+  `DualBoundBestFirstStrategy()`, the open node with the best bound first).
 - `node_limit::Int`: Maximum nodes to explore (default: 10000).
 - `tol::Float64`: Numerical tolerance (default: 1e-6). A node is closed when
   its bound is within `tol` of the incumbent, relative to the value of the
@@ -123,7 +124,7 @@ struct BranchCutPriceConfig{F,H}
     function BranchCutPriceConfig(;
         colgen::ColGen.ColGenConfig = ColGen.ColGenConfig(),
         cg_log_level::Int = 0,
-        strategy = TreeSearch.DepthFirstStrategy(),
+        strategy = TreeSearch.DualBoundBestFirstStrategy(),
         node_limit::Int = 10_000,
         tol::Float64 = 1e-6,
         rmp_time_limit::Float64 = 60.0,

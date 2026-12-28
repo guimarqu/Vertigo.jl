@@ -56,13 +56,15 @@ mutable struct ColumnPool <: AbstractColumnPool
     by_column_var::Dict{_VI,ColumnRecord}
     by_subproblem::Dict{PricingSubproblemId,Vector{_VI}}
     fingerprints::Dict{PricingSubproblemId,Set{UInt64}}
+    insertion_order::Vector{_VI}
 end
 
 function ColumnPool()
     return ColumnPool(
         Dict{_VI,ColumnRecord}(),
         Dict{PricingSubproblemId,Vector{_VI}}(),
-        Dict{PricingSubproblemId,Set{UInt64}}()
+        Dict{PricingSubproblemId,Set{UInt64}}(),
+        _VI[]
     )
 end
 
@@ -81,6 +83,7 @@ function record_column!(
     push!(sp_cols, col_var)
     fp_set = get!(Set{UInt64}, pool.fingerprints, sp_id)
     push!(fp_set, sol.fingerprint)
+    push!(pool.insertion_order, col_var)
     return nothing
 end
 
@@ -107,6 +110,23 @@ Iterate over all columns in the pool.
 """
 function columns(pool::ColumnPool)
     return pool.by_column_var
+end
+
+"""
+    nb_columns(pool) -> Int
+
+Return the number of columns recorded in the pool. A column never leaves it.
+"""
+nb_columns(pool::ColumnPool) = length(pool.insertion_order)
+
+"""
+    columns_after(pool, n) -> iterator of (col_var, ColumnRecord)
+
+Iterate over the columns recorded after the first `n`, oldest first.
+"""
+function columns_after(pool::ColumnPool, n)
+    col_vars = @view pool.insertion_order[n+1:end]
+    return ((cv, pool.by_column_var[cv]) for cv in col_vars)
 end
 
 """
