@@ -517,7 +517,7 @@ function test_branch_and_price()
         )
         for (cut_id, ov) in cut_info
             space.branching_cut_info[cut_id] = ov
-            space.local_cut_nb_columns[cut_id] = 1
+            space.pool_size_at_local_cut_creation[cut_id] = 1
         end
 
         visit!(root, up)

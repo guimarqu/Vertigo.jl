@@ -15,9 +15,9 @@ struct BPEvaluator <: TreeSearch.AbstractNodeEvaluator end
 function _rebuild_local_rows!(space::BranchCutPriceWorkspace)
     branching_constraints = empty!(bp_branching_constraints(space.ws))
     robust_cuts = copy!(bp_robust_cuts(space.ws), space.global_cuts)
-    row_nb_columns = Dict{TaggedCI,Int}()
+    pool_sizes = Dict{TaggedCI,Int}()
     for (cut_id, ci) in space.cut_helper.active_cuts
-        nb_columns_in_row = _nb_columns_in_row(space, cut_id, ci)
+        pool_size = _pool_size_when_row_was_complete(space, cut_id, ci)
         if haskey(space.branching_cut_info, cut_id)
             row = ColGen.ActiveBranchingConstraint(ci, space.branching_cut_info[cut_id])
             push!(branching_constraints, row)
@@ -25,10 +25,10 @@ function _rebuild_local_rows!(space::BranchCutPriceWorkspace)
             row = ColGen.ActiveRobustCut(ci, space.subtree_cut_coefficients[cut_id])
             push!(robust_cuts, row)
         end
-        _add_missing_column_coefficients!(space, row, nb_columns_in_row)
-        row_nb_columns[ci] = nb_columns(bp_pool(space.ws))
+        _add_missing_column_coefficients!(space, row, pool_size)
+        pool_sizes[ci] = nb_columns(bp_pool(space.ws))
     end
-    space.local_row_nb_columns = row_nb_columns
+    space.pool_size_at_last_row_update = pool_sizes
     return
 end
 
@@ -36,9 +36,9 @@ end
 # that time. Any other row was just re-created with the columns that existed when
 # its constraint was created. MOI never reuses the index of a deleted row, so an
 # index already seen is still the same row.
-function _nb_columns_in_row(space::BranchCutPriceWorkspace, cut_id, ci)
-    at_creation = get(space.local_cut_nb_columns, cut_id, 0)
-    return get(space.local_row_nb_columns, ci, at_creation)
+function _pool_size_when_row_was_complete(space::BranchCutPriceWorkspace, cut_id, ci)
+    at_creation = get(space.pool_size_at_local_cut_creation, cut_id, 0)
+    return get(space.pool_size_at_last_row_update, ci, at_creation)
 end
 
 # The columns generated in other nodes, while the row was not in the master, get
@@ -46,10 +46,10 @@ end
 # breaks the constraint is allowed, so the pricing finds it again and it is
 # refused as a duplicate.
 function _add_missing_column_coefficients!(
-    space::BranchCutPriceWorkspace, row, nb_columns_in_row
+    space::BranchCutPriceWorkspace, row, pool_size_when_complete
 )
     decomp = bp_decomp(space.ws)
-    for (col_var, rec) in columns_after(bp_pool(space.ws), nb_columns_in_row)
+    for (col_var, rec) in columns_after(bp_pool(space.ws), pool_size_when_complete)
         coeff = _column_coefficient(decomp, row, rec)
         if !iszero(coeff)
             with_typed_ci(row.constraint_index) do ci

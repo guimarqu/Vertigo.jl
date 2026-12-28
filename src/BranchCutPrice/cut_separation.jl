@@ -73,7 +73,7 @@ function _add_subtree_cut!(space::BranchCutPriceWorkspace, node, cut::SeparatedC
     push!(forward_diff.add_cuts, addition)
     push!(backward_diff.remove_cuts, MathOptState.RemoveLocalCutChange(local_cut))
     space.subtree_cut_coefficients[cut_id] = cut.coefficients
-    space.local_cut_nb_columns[cut_id] = nb_columns(bp_pool(ws))
+    space.pool_size_at_local_cut_creation[cut_id] = nb_columns(bp_pool(ws))
     row = space.cut_helper.active_cuts[cut_id]
     push!(bp_robust_cuts(ws), ColGen.ActiveRobustCut(row, cut.coefficients))
     return row
