@@ -227,7 +227,7 @@ other). Why a container of your own type: the search loop dispatches
 `is_empty_container` on the container alone.
 
 The example explores the *last* child of each node first, the opposite of
-the default depth-first order:
+the built-in depth-first order:
 
 ```@example recipes
 const TS = Vertigo.TreeSearch
