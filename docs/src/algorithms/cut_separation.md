@@ -205,9 +205,10 @@ open, and ``w`` the overtime:
 \end{aligned}
 ```
 
-```@example
-using Markdown; Markdown.MD(Markdown.Code("julia", read(joinpath(@__DIR__, "..", "models", "small_cover.jl"), String))) # hide
-```
+!!! details "The model (VertigoDoc.small_cover_model)"
+    ```@example
+    using Markdown; Markdown.MD(Markdown.Code("julia", read(joinpath(@__DIR__, "..", "models", "small_cover.jl"), String))) # hide
+    ```
 
 One machine and the overtime, or two machines, are needed: the sum of all the variables
 is at least 2, and so at least 1.6, 1.7 or 1.9. This separator returns the three cuts:
@@ -259,7 +260,8 @@ added and column generation runs again. The round is *useful* when it added at l
 - a round of the last level was not useful
 - `max_cut_rounds` rounds have run (30 by default; 0 turns separation off)
 - no family has calls left
-- column generation did not end with an optimal master solution
+- column generation stopped early, for instance at its time limit, or found
+  the node infeasible. The status `weak_dual_bound` does not stop the separation
 
 ## Statistics of the families
 
@@ -271,7 +273,7 @@ Is a family worth its time? The output of a search counts, for each family:
 | `successful_calls` | calls that gave at least one violated cut |
 | `nodes` | nodes where the separator was called |
 | `cuts` | cuts added to the master |
-| `discarded_cuts` | cuts returned although the master solution satisfies them |
+| `discarded_cuts` | cuts returned although the master solution satisfies them; the violated cuts left out by `max_cuts_per_round` are not counted |
 | `separation_time` | seconds spent in the separator, its compilation included |
 | `root_bound_gain` | how much the master LP value moved at the root, over the rounds where the family added cuts |
 
