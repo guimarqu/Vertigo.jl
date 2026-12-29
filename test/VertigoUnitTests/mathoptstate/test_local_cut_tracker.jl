@@ -2,6 +2,8 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
+using Vertigo.MathOptState: nb_columns_covered, set_nb_columns_covered!
+
 # ────────────────────────────────────────────────────────────────────────────────────────
 # Helpers
 # ────────────────────────────────────────────────────────────────────────────────────────
@@ -324,6 +326,29 @@ function test_local_cut_tracker_deeper_tree()
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────
+# Test 4 — columns covered by a row
+# ────────────────────────────────────────────────────────────────────────────────────────
+
+function test_local_cut_tracker_nb_columns_covered()
+    @testset "[local_cut_tracker] a row that comes back only has its original columns" begin
+        backend, (x, y, _) = _build_simple_backend()
+        helper = transform_model!(LocalCutTracker(), backend)
+        terms = [MOI.ScalarAffineTerm(1.0, x), MOI.ScalarAffineTerm(1.0, y)]
+        row = LocalCut(1, terms, MOI.GreaterThan(1.0), 2)
+
+        apply_change!(backend, AddLocalCutChange(row), helper)
+        @test nb_columns_covered(helper, 1) == 2
+
+        set_nb_columns_covered!(helper, 1, 5)
+        @test nb_columns_covered(helper, 1) == 5
+
+        apply_change!(backend, RemoveLocalCutChange(row), helper)
+        apply_change!(backend, AddLocalCutChange(row), helper)
+        @test nb_columns_covered(helper, 1) == 2
+    end
+end
+
+# ────────────────────────────────────────────────────────────────────────────────────────
 # Entry point
 # ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -331,4 +356,5 @@ function test_local_cut_tracker()
     test_local_cut_tracker_simple_tree()
     test_local_cut_tracker_permutations_4()
     test_local_cut_tracker_deeper_tree()
+    test_local_cut_tracker_nb_columns_covered()
 end

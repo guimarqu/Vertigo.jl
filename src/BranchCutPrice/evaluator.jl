@@ -13,34 +13,35 @@ struct BPEvaluator <: TreeSearch.AbstractNodeEvaluator end
 function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
     bcs = bp_branching_constraints(space.ws)
     empty!(bcs)
-    for (cut_id, ci) in space.cut_helper.active_cuts
-        ov = space.branching_cut_info[cut_id]
+    helper = space.cut_helper
+    pool_size = nb_columns(bp_pool(space.ws))
+    for (row_id, ci) in MathOptState.active_rows(helper)
+        ov = space.branching_cut_info[row_id]
         push!(bcs, ColGen.ActiveBranchingConstraint(ci, ov))
+        _add_missing_column_coefficients!(
+            space, ci, ov, MathOptState.nb_columns_covered(helper, row_id)
+        )
+        MathOptState.set_nb_columns_covered!(helper, row_id, pool_size)
     end
-    _update_column_branching_coefficients!(space)
     return
 end
 
-# A branching constraint is re-created, when its node is entered, with the
-# columns that existed when it was created. The columns generated since, in
-# other nodes, get their coefficient here: the pricing assumes it, and without
-# it a column that breaks the constraint is allowed, so the pricing finds it
-# again and it is refused as a duplicate.
-function _update_column_branching_coefficients!(space::BranchCutPriceWorkspace)
-    ws = space.ws
-    decomp = bp_decomp(ws)
-    model = bp_master_model(ws)
-    for bc in bp_branching_constraints(ws)
-        for (col_var, rec) in columns(bp_pool(ws))
-            coeff = compute_branching_column_coefficient(
-                decomp, bc.orig_var, column_sp_id(rec), rec.solution
-            )
-            if !iszero(coeff)
-                with_typed_ci(bc.constraint_index) do ci
-                    MOI.modify(
-                        model, ci, MOI.ScalarCoefficientChange(col_var, coeff)
-                    )
-                end
+# The columns generated in other nodes, while the row was not in the master, get
+# their coefficient here: the pricing assumes it, and without it a column that
+# breaks the constraint is allowed, so the pricing finds it again and it is
+# refused as a duplicate.
+function _add_missing_column_coefficients!(
+    space::BranchCutPriceWorkspace, row, orig_var, nb_columns_covered
+)
+    decomp = bp_decomp(space.ws)
+    model = bp_master_model(space.ws)
+    for (col_var, rec) in columns_after(bp_pool(space.ws), nb_columns_covered)
+        coeff = compute_branching_column_coefficient(
+            decomp, orig_var, column_sp_id(rec), rec.solution
+        )
+        if !iszero(coeff)
+            with_typed_ci(row) do ci
+                MOI.modify(model, ci, MOI.ScalarCoefficientChange(col_var, coeff))
             end
         end
     end

@@ -2,6 +2,35 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
+# Coefficients of the branching rows in the master that differ from the use of the
+# branched variable in a column, for each column of the pool.
+function wrong_branching_coefficients(space)
+    decomp = Vertigo.Branching.bp_decomp(space.ws)
+    pool = Vertigo.Branching.bp_pool(space.ws)
+    wrong = Tuple{Int,MOI.VariableIndex}[]
+    for (row_id, row) in Vertigo.MathOptState.active_rows(space.cut_helper)
+        branched_var = space.branching_cut_info[row_id]
+        f = with_typed_ci(row) do ci
+            MOI.get(space.backend, MOI.ConstraintFunction(), ci)
+        end
+        coefficients = Dict(t.variable => t.coefficient for t in f.terms)
+        for (col_var, rec) in Vertigo.Reformulation.columns(pool)
+            sp_id = Vertigo.Reformulation.column_sp_id(rec)
+            expected = 0.0
+            for (sp_var, value) in nonzero_entries(rec.solution)
+                orig_var = Vertigo.Reformulation.mapped_original_var(decomp, sp_id, sp_var)
+                if orig_var == branched_var
+                    expected += value
+                end
+            end
+            if !isapprox(get(coefficients, col_var, 0.0), expected; atol = 1e-10)
+                push!(wrong, (row_id, col_var))
+            end
+        end
+    end
+    return wrong
+end
+
 function test_branch_and_price()
     @testset "[branch_and_price] branch after pricing adds a column on the last iteration (#73)" begin
         inst = fractional_root_gap_instance()
@@ -475,6 +504,124 @@ function test_branch_and_price()
         coeffs = Dict(t.variable => t.coefficient for t in f.terms)
         @test !isnothing(col_var)
         @test get(coeffs, col_var, 0.0) ≈ 1.0 atol = 1e-10
+    end
+
+    # The row of a node leaves the master and comes back several times. Columns
+    # are generated before the branching, with the row, and without it.
+    @testset "[branch_and_price] a branching row has all its columns at each visit of its node" begin
+        inst = GAPInstance(
+            2, 3, [1.0 2.0 3.0; 3.0 4.0 5.0], ones(2, 3), [3.0, 3.0]
+        )
+        space = BranchCutPriceWorkspace(build_gap_decomp(inst), BranchCutPriceConfig())
+        ws = space.ws
+        root = Vertigo.TreeSearch.new_root(space)
+        sp_id = PricingSubproblemId(1)
+        sp_vars = collect(Vertigo.Reformulation.subproblem_variables(ws.decomp, sp_id))
+        orig_var = Vertigo.Reformulation.mapped_original_var(ws.decomp, sp_id, sp_vars[1])
+
+        # Columns that use the branched variable once.
+        function add_column!(other_vars)
+            entries = [(var, 1.0) for var in [sp_vars[1]; other_vars]]
+            sol = Vertigo.Reformulation._SpSolution(sp_id, -1.0, entries)
+            return Vertigo.ColGen._insert_column!(
+                ws, Vertigo.ColGen.Phase2(),
+                Vertigo.ColGen.PricingPrimalSolution(sp_id, sol)
+            )
+        end
+        function visit!(from, to)
+            Vertigo.TreeSearch.transition!(space, from, to)
+            Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
+        end
+        function row_coefficients()
+            (bc,) = Vertigo.Branching.bp_branching_constraints(ws)
+            f = Vertigo.Reformulation.with_typed_ci(bc.constraint_index) do ci
+                MOI.get(space.backend, MOI.ConstraintFunction(), ci)
+            end
+            return Dict(t.variable => t.coefficient for t in f.terms)
+        end
+
+        before = add_column!([])
+        (_, up), cut_info = Vertigo.BranchCutPrice.create_branching_children(
+            space.id_counter, root, orig_var, 0.5, ws, root.dual_bound, space.cut_tracker
+        )
+        for (cut_id, ov) in cut_info
+            space.branching_cut_info[cut_id] = ov
+        end
+
+        visit!(root, up)
+        with_row = add_column!([sp_vars[2]])
+        visit!(up, root)
+        without_row = add_column!([sp_vars[3]])
+        visit!(root, up)
+        expected = Dict(before => 1.0, with_row => 1.0, without_row => 1.0)
+        @test row_coefficients() == expected
+
+        visit!(up, up)
+        @test row_coefficients() == expected
+    end
+
+    # Two levels of branching: on `a` at the root, then on `b` at its up child. A
+    # column is generated at each visit, by hand: a search would not always
+    # generate the same ones.
+    @testset "[branch_and_price] a full scan of the pool finds no wrong branching coefficient" begin
+        inst = GAPInstance(
+            2, 3, [1.0 2.0 3.0; 3.0 4.0 5.0], ones(2, 3), [3.0, 3.0]
+        )
+        space = BranchCutPriceWorkspace(build_gap_decomp(inst), BranchCutPriceConfig())
+        ws = space.ws
+        sp_id = PricingSubproblemId(1)
+        a, b, c = collect(subproblem_variables(ws.decomp, sp_id))
+
+        function add_column!(sp_vars)
+            sol = Vertigo.Reformulation._SpSolution(
+                sp_id, -1.0, [(var, 1.0) for var in sp_vars]
+            )
+            return Vertigo.ColGen._insert_column!(
+                ws, Vertigo.ColGen.Phase2(),
+                Vertigo.ColGen.PricingPrimalSolution(sp_id, sol)
+            )
+        end
+        function branch_on(node, sp_var)
+            orig_var = Vertigo.Reformulation.mapped_original_var(ws.decomp, sp_id, sp_var)
+            children, cut_info = Vertigo.BranchCutPrice.create_branching_children(
+                space.id_counter, node, orig_var, 0.5, ws, node.dual_bound,
+                space.cut_tracker
+            )
+            for (row_id, branched_var) in cut_info
+                space.branching_cut_info[row_id] = branched_var
+            end
+            return children
+        end
+
+        root = Vertigo.TreeSearch.new_root(space)
+        add_column!([a])
+        a_down, a_up = branch_on(root, a)
+        Vertigo.TreeSearch.transition!(space, root, a_up)
+        Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
+        add_column!([a, b])
+        b_down, b_up = branch_on(a_up, b)
+
+        # Coefficients to add when the node is entered, counted by hand: the uses
+        # of the branched variable in the columns generated since the constraint
+        # was created, unless its row stayed in the master.
+        current = a_up
+        for (name, node, nb_missing, new_column) in [
+            ("child", b_up, 0, [a, c]),
+            ("other branch", a_down, 2, [b, c]),
+            ("back, two rows re-created", b_up, 3, [a, b, c]),
+            ("sibling, the row on a stays", b_down, 2, [b]),
+            ("other branch again", a_down, 3, [c]),
+        ]
+            @testset "$name" begin
+                Vertigo.TreeSearch.transition!(space, current, node)
+                @test length(wrong_branching_coefficients(space)) == nb_missing
+                Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
+                @test isempty(wrong_branching_coefficients(space))
+                @test !isnothing(add_column!(new_column))
+                @test isempty(wrong_branching_coefficients(space))
+            end
+            current = node
+        end
     end
 end
 

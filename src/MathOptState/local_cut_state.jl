@@ -11,12 +11,17 @@ A local cut to be added or removed from the optimization model during tree searc
 - `id::Int`: Unique identifier for the cut.
 - `terms::Vector{MOI.ScalarAffineTerm{Float64}}`: The affine terms of the cut.
 - `set::S`: The set defining the sense and RHS (e.g., `MOI.GreaterThan(rhs)`).
+- `pool_size::Int`: Size of the column pool when the terms were built: they only
+  cover these columns (default: 0).
 """
 struct LocalCut{S<:MOI.AbstractScalarSet}
     id::Int
     terms::Vector{MOI.ScalarAffineTerm{Float64}}
     set::S
+    pool_size::Int
 end
+
+LocalCut(id, terms, set) = LocalCut(id, terms, set, 0)
 
 """
     AddLocalCutChange <: AbstractAtomicChange
@@ -68,9 +73,12 @@ Maintains a mapping from cut IDs to their active constraint indices.
 
 # Fields
 - `active_cuts::Dict{Int,TaggedCI}`: Maps cut ID to its constraint index.
+- `nb_columns_covered::Dict{Int,Int}`: Maps the ID of an active cut to the number
+  of columns its row covers, see the function `nb_columns_covered`.
 """
 mutable struct LocalCutTrackerHelper
     active_cuts::Dict{Int,TaggedCI}
+    nb_columns_covered::Dict{Int,Int}
 end
 
 """
@@ -78,7 +86,37 @@ end
 
 Create a helper with no active cuts.
 """
-LocalCutTrackerHelper() = LocalCutTrackerHelper(Dict{Int,TaggedCI}())
+LocalCutTrackerHelper() = LocalCutTrackerHelper(Dict{Int,TaggedCI}(), Dict{Int,Int}())
+
+"""
+    active_rows(helper::LocalCutTrackerHelper) -> Dict{Int,TaggedCI}
+
+Return the constraint index of each local row currently in the model, by id.
+Read-only: the tracker updates it when rows are added or removed.
+"""
+active_rows(helper::LocalCutTrackerHelper) = helper.active_cuts
+
+"""
+    nb_columns_covered(helper::LocalCutTrackerHelper, row_id) -> Int
+
+Return a number `n` such that the row has the coefficients of at least the first
+`n` columns of the pool. Only the columns after them can be missing from the row.
+"""
+function nb_columns_covered(helper::LocalCutTrackerHelper, row_id)
+    return helper.nb_columns_covered[row_id]
+end
+
+"""
+    set_nb_columns_covered!(helper::LocalCutTrackerHelper, row_id, nb_columns)
+
+Record that the row has the coefficients of the first `nb_columns` columns of the
+pool. This is forgotten when the row leaves the model: it comes back with its
+original terms.
+"""
+function set_nb_columns_covered!(helper::LocalCutTrackerHelper, row_id, nb_columns)
+    helper.nb_columns_covered[row_id] = nb_columns
+    return
+end
 
 """
     LocalCutTracker <: AbstractMathOptStateTracker
@@ -120,6 +158,7 @@ function apply_change!(
     f = MOI.ScalarAffineFunction(cut.terms, 0.0)
     ci = MOI.add_constraint(backend, f, cut.set)
     helper.active_cuts[cut.id] = TaggedCI(ci)
+    set_nb_columns_covered!(helper, cut.id, cut.pool_size)
     return
 end
 
@@ -137,6 +176,7 @@ function apply_change!(
         MOI.delete(backend, ci)
     end
     delete!(helper.active_cuts, cut.id)
+    delete!(helper.nb_columns_covered, cut.id)
     return
 end
 

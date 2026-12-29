@@ -206,6 +206,8 @@ function get_column_solution end
 function get_column_sp_id end
 function get_column_cost end
 function columns end
+function nb_columns end
+function columns_after end
 function columns_for_subproblem end
 function has_column end
 
