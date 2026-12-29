@@ -21,6 +21,12 @@ Cheap to construct, copy, and compare.
 - `strategy`: Tree search strategy (default:
   `DualBoundBestFirstStrategy()`, the open node with the best bound first).
 - `node_limit::Int`: Maximum nodes to explore (default: 10000).
+- `max_relaxed_branching_rows::Int`: Number of branching constraints of other
+  nodes that may stay in the master, without their bound (default: 100). A node
+  that needs one again gets it back at once, with a better LP basis, but each of
+  them makes the master LP larger. Above this number, those unused for the
+  longest time are deleted, and built again if a node needs them. With 0, none
+  is kept. A negative value throws an `ArgumentError`.
 - `tol::Float64`: Numerical tolerance (default: 1e-6). A node is closed when
   its bound is within `tol` of the incumbent, relative to the value of the
   incumbent when that value is above 1. With an integer objective, the bounds
@@ -93,6 +99,7 @@ struct BranchCutPriceConfig
     cg_log_level::Int
     strategy::Any
     node_limit::Int
+    max_relaxed_branching_rows::Int
     tol::Float64
     rmp_time_limit::Float64
     rmp_time_ratio::Float64
@@ -115,6 +122,7 @@ struct BranchCutPriceConfig
         cg_log_level::Int = 0,
         strategy = TreeSearch.DualBoundBestFirstStrategy(),
         node_limit::Int = 10_000,
+        max_relaxed_branching_rows::Int = 100,
         tol::Float64 = 1e-6,
         rmp_time_limit::Float64 = 60.0,
         rmp_time_ratio::Float64 = 0.15,
@@ -134,6 +142,11 @@ struct BranchCutPriceConfig
         initial_solution = nothing,
         primal_heuristic::Union{Nothing,Function} = nothing
     )
+        if max_relaxed_branching_rows < 0
+            throw(ArgumentError(
+                "max_relaxed_branching_rows must not be negative, got $max_relaxed_branching_rows"
+            ))
+        end
         if rmp_frequency < 1
             throw(ArgumentError("rmp_frequency must be at least 1, got $rmp_frequency"))
         end
@@ -149,7 +162,8 @@ struct BranchCutPriceConfig
         if !isnothing(rmp_node_limit) && rmp_node_limit < 1
             throw(ArgumentError("rmp_node_limit must be at least 1, got $rmp_node_limit"))
         end
-        new(colgen, cg_log_level, strategy, node_limit, tol,
+        new(colgen, cg_log_level, strategy, node_limit,
+            max_relaxed_branching_rows, tol,
             rmp_time_limit, rmp_time_ratio, rmp_min_time_limit,
             rmp_heuristic, rmp_frequency, rmp_min_interval, rmp_node_limit, time_limit,
             separator, max_cut_rounds, min_gap_improvement,

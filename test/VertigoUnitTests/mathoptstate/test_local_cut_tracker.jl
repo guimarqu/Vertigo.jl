@@ -2,6 +2,8 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
+using Vertigo.MathOptState: delete_oldest_relaxed_rows!
+
 # ────────────────────────────────────────────────────────────────────────────────────────
 # Helpers
 # ────────────────────────────────────────────────────────────────────────────────────────
@@ -324,6 +326,72 @@ function test_local_cut_tracker_deeper_tree()
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────
+# Test 4 — relaxed rows
+# ────────────────────────────────────────────────────────────────────────────────────────
+
+function test_local_cut_tracker_relaxes_rows()
+    for (set, relaxed_set) in (
+        (MOI.GreaterThan(1.0), MOI.GreaterThan(-Inf)),
+        (MOI.LessThan(3.0), MOI.LessThan(Inf))
+    )
+        @testset "[local_cut_tracker] a removed $(typeof(set)) row stays without its bound" begin
+            backend, (x, y, _) = _build_simple_backend()
+            helper = LocalCutTrackerHelper()
+            cut = LocalCut(1, [MOI.ScalarAffineTerm(1.0, x)], set)
+
+            apply_change!(backend, AddLocalCutChange(cut), helper)
+            row = helper.active_cuts[1]
+            apply_change!(backend, RemoveLocalCutChange(cut), helper)
+            @test isempty(helper.active_cuts)
+            @test helper.relaxed_cuts[1] == row
+            @test with_typed_ci(ci -> MOI.get(backend, MOI.ConstraintSet(), ci), row) == relaxed_set
+
+            # A coefficient set in between is still there when the bound comes back.
+            with_typed_ci(row) do ci
+                MOI.modify(backend, ci, MOI.ScalarCoefficientChange(y, 2.0))
+            end
+            apply_change!(backend, AddLocalCutChange(cut), helper)
+            @test helper.active_cuts[1] == row
+            @test isempty(helper.relaxed_cuts)
+            f, active_set = get_cut_constraint(backend, helper, 1)
+            @test active_set == set
+            @test Dict(t.variable => t.coefficient for t in f.terms) == Dict(x => 1.0, y => 2.0)
+        end
+    end
+end
+
+function test_local_cut_tracker_deletes_oldest_relaxed_rows()
+    @testset "[local_cut_tracker] the rows relaxed for the longest time are deleted" begin
+        backend, (x, _, _) = _build_simple_backend()
+        helper = LocalCutTrackerHelper()
+        cuts = [
+            LocalCut(id, [MOI.ScalarAffineTerm(1.0, x)], MOI.LessThan(Float64(id)))
+            for id in 1:5
+        ]
+        for cut in cuts
+            apply_change!(backend, AddLocalCutChange(cut), helper)
+        end
+        # Cut 1 is used again: it becomes the last one relaxed.
+        for id in [1, 2, 3, 4]
+            apply_change!(backend, RemoveLocalCutChange(cuts[id]), helper)
+        end
+        apply_change!(backend, AddLocalCutChange(cuts[1]), helper)
+        apply_change!(backend, RemoveLocalCutChange(cuts[1]), helper)
+
+        delete_oldest_relaxed_rows!(backend, helper, 4)
+        @test collect(keys(helper.relaxed_cuts)) == [2, 3, 4, 1]
+
+        # Above 3 rows, half of 3 stays, rounded down.
+        rows = copy(helper.relaxed_cuts)
+        delete_oldest_relaxed_rows!(backend, helper, 3)
+        @test collect(keys(helper.relaxed_cuts)) == [1]
+        in_model(row) = with_typed_ci(ci -> MOI.is_valid(backend, ci), row)
+        @test [in_model(rows[id]) for id in 1:4] == [true, false, false, false]
+        @test in_model(helper.active_cuts[5])
+    end
+end
+
+# ────────────────────────────────────────────────────────────────────────────────────────
 # Entry point
 # ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -331,4 +399,6 @@ function test_local_cut_tracker()
     test_local_cut_tracker_simple_tree()
     test_local_cut_tracker_permutations_4()
     test_local_cut_tracker_deeper_tree()
+    test_local_cut_tracker_relaxes_rows()
+    test_local_cut_tracker_deletes_oldest_relaxed_rows()
 end

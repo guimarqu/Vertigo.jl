@@ -63,8 +63,10 @@ been evaluated, or at `time_limit`.
 
 ## Evaluate the node
 
-A node is the master with the branching constraints of its ancestors. Its
-evaluation runs [column generation](@ref "Column generation"), starting
+A node is the master with the branching constraints of its ancestors. Up to
+`max_relaxed_branching_rows` branching constraints of other nodes stay in the
+master too, without their bound, so that going back to them is cheap. The
+evaluation of a node runs [column generation](@ref "Column generation"), starting
 from all the columns of the previous nodes, then, if a separator is set,
 alternates cut rounds and column generation until the cuts stop helping:
 
@@ -198,7 +200,7 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 | Setting | Step |
 |:---|:---|
 | `strategy`, `node_limit`, `time_limit` | [Select a node](@ref) |
-| `colgen`, `separator`, `max_cut_rounds`, `min_gap_improvement` | [Evaluate the node](@ref) |
+| `colgen`, `max_relaxed_branching_rows`, `separator`, `max_cut_rounds`, `min_gap_improvement` | [Evaluate the node](@ref) |
 | `tol` | [Close or keep the node](@ref) |
 | `primal_heuristic`, `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `rmp_node_limit`, `initial_solution` | [Primal heuristics at the node](@ref) |
 | `branching_strategy` | [Branch](@ref) |

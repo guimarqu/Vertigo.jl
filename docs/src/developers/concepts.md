@@ -97,11 +97,20 @@ The branch-cut-and-price workspace is the space and the evaluator of that
 search. All nodes share **one** master model. Moving from one node to
 another undoes the branching constraints and cuts of the nodes left and
 applies those of the nodes entered, from their common ancestor, through the
-model state part.
+model state part. For a branching constraint:
+
+- **Its node is left:** the row stays in the master with an infinite right-hand
+  side. It is *relaxed*: it constrains nothing.
+- **Its node is entered again:** the row gets its right-hand side back.
+- **Too many rows are relaxed**, more than `max_relaxed_branching_rows`: those
+  relaxed for the longest time are deleted.
+- **Its node is entered and the master does not have the row**, because it is
+  the first time or because the row was deleted: the row is built from all the
+  columns.
 
 **Invariants:** a column generated at one node stays in the master for every
-node, and gets its coefficient in a node's branching constraints when that
-node is entered. A node's bound is never weaker than its parent's. The
+node. Every branching row of the master, relaxed or not, has the coefficients of
+all the columns: a new column gets its own when it is inserted. A node's bound is never weaker than its parent's. The
 workspace serves a single search, whose last branching constraints stay in
 the master. The
 evaluator runs the [cut-and-column loop](../algorithms/cut_separation.md),

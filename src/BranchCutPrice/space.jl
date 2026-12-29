@@ -60,6 +60,7 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     nodes_explored::Int
     root_lp_value::Union{Float64,Nothing}
     node_limit::Int
+    max_relaxed_branching_rows::Int
     tol::Float64
     rmp_time_limit::Float64
     rmp_time_ratio::Float64
@@ -131,6 +132,7 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         0,
         nothing,
         config.node_limit,
+        config.max_relaxed_branching_rows,
         config.tol,
         config.rmp_time_limit,
         config.rmp_time_ratio,
@@ -233,13 +235,39 @@ function TreeSearch.output(space::BranchCutPriceWorkspace)
     )
 end
 
+# Compute, from the whole pool, the terms of the branching rows that `node` needs
+# and that the master does not have: it is the first time, or they were deleted.
+# The rows of the master, relaxed or not, already have the coefficient of every
+# column: `ColGen._insert_column!` gives it to them.
+function _build_missing_rows!(space::BranchCutPriceWorkspace, node)
+    while !isnothing(node)
+        _, cut_diff = node.local_forward_diff
+        for change in cut_diff.add_cuts
+            cut = change.cut
+            if !MathOptState.has_row(space.cut_helper, cut.id)
+                orig_var = space.branching_cut_info[cut.id]
+                terms = build_branching_terms(
+                    bp_decomp(space.ws), bp_pool(space.ws), orig_var
+                )
+                copy!(cut.terms, terms)
+            end
+        end
+        node = node.parent
+    end
+    return
+end
+
 function TreeSearch.transition!(
     space::BranchCutPriceWorkspace, current, next
 )
     fwd!, bwd! = MathOptState.make_transition_callbacks(
         space.backend, (space.domain_helper, space.cut_helper)
     )
+    _build_missing_rows!(space, next)
     TreeSearch.transition_to!(current, next, fwd!, bwd!)
+    MathOptState.delete_oldest_relaxed_rows!(
+        space.backend, space.cut_helper, space.max_relaxed_branching_rows
+    )
     return
 end
 
@@ -306,7 +334,7 @@ function TreeSearch.branch!(space::BranchCutPriceWorkspace, node)
 
     children, cut_info = create_branching_children(
         space.id_counter, node, orig_var, x_val,
-        space.ws, node.dual_bound, space.cut_tracker
+        node.dual_bound, space.cut_tracker
     )
     for (cut_id, ov) in cut_info
         space.branching_cut_info[cut_id] = ov

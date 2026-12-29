@@ -2,6 +2,98 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
+# Coefficients of the branching rows in the master, relaxed or not, that differ from
+# the use of the branched variable in a column, for each column of the pool.
+function wrong_branching_coefficients(space)
+    decomp = space.ws.decomp
+    wrong = Tuple{Int,MOI.VariableIndex}[]
+    for (cut_id, row) in merge(space.cut_helper.active_cuts, space.cut_helper.relaxed_cuts)
+        f = Vertigo.Reformulation.with_typed_ci(row) do ci
+            MOI.get(space.backend, MOI.ConstraintFunction(), ci)
+        end
+        coefficients = Dict(t.variable => t.coefficient for t in f.terms)
+        for (col_var, rec) in Vertigo.Reformulation.columns(space.ws.pool)
+            sp_id = Vertigo.Reformulation.column_sp_id(rec)
+            expected = sum(
+                value for (sp_var, value) in Vertigo.Reformulation.nonzero_entries(rec.solution)
+                if Vertigo.Reformulation.mapped_original_var(decomp, sp_id, sp_var) ==
+                    space.branching_cut_info[cut_id];
+                init = 0.0
+            )
+            if !isapprox(get(coefficients, col_var, 0.0), expected; atol = 1e-10)
+                push!(wrong, (cut_id, col_var))
+            end
+        end
+    end
+    return wrong
+end
+
+# Visit the nodes of a tree with two levels of branching, on `a` at the root, then on
+# `b` at its up child, and generate a column at each of them, by hand: a search would
+# not always generate the same ones. `expected_relaxed` is the number of relaxed rows
+# after each visit.
+function visit_nodes_with_relaxed_rows(max_relaxed_branching_rows, expected_relaxed)
+    inst = GAPInstance(2, 3, [1.0 2.0 3.0; 3.0 4.0 5.0], ones(2, 3), [3.0, 3.0])
+    space = BranchCutPriceWorkspace(
+        build_gap_decomp(inst), BranchCutPriceConfig(; max_relaxed_branching_rows)
+    )
+    ws = space.ws
+    sp_id = PricingSubproblemId(1)
+    a, b, c = collect(Vertigo.Reformulation.subproblem_variables(ws.decomp, sp_id))
+
+    function add_column!(sp_vars)
+        sol = Vertigo.Reformulation._SpSolution(sp_id, -1.0, [(var, 1.0) for var in sp_vars])
+        return Vertigo.ColGen._insert_column!(
+            ws, Vertigo.ColGen.Phase2(), Vertigo.ColGen.PricingPrimalSolution(sp_id, sol)
+        )
+    end
+    function branch_on(node, sp_var)
+        orig_var = Vertigo.Reformulation.mapped_original_var(ws.decomp, sp_id, sp_var)
+        children, cut_info = Vertigo.BranchCutPrice.create_branching_children(
+            space.id_counter, node, orig_var, 0.5, node.dual_bound, space.cut_tracker
+        )
+        merge!(space.branching_cut_info, Dict(cut_info))
+        return children
+    end
+    function visit!(from, to)
+        Vertigo.TreeSearch.transition!(space, from, to)
+        Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
+    end
+    active_bounds() = sort(map(collect(values(space.cut_helper.active_cuts))) do row
+        set = Vertigo.Reformulation.with_typed_ci(row) do ci
+            MOI.get(space.backend, MOI.ConstraintSet(), ci)
+        end
+        string(set)
+    end)
+
+    down, up = string(MOI.LessThan(0.0)), string(MOI.GreaterThan(1.0))
+    root = Vertigo.TreeSearch.new_root(space)
+    add_column!([a])
+    a_down, a_up = branch_on(root, a)
+    visit!(root, a_up)
+    add_column!([a, b])
+    b_down, b_up = branch_on(a_up, b)
+
+    current = a_up
+    for ((name, node, bounds, new_column), nb_relaxed) in zip([
+        ("child", b_up, [up, up], [a, c]),
+        ("other branch", a_down, [down], [b, c]),
+        ("back to two rows", b_up, [up, up], [a, b, c]),
+        ("sibling, the row on a stays", b_down, [up, down], [b]),
+        ("other branch again", a_down, [down], [c]),
+    ], expected_relaxed)
+        @testset "$name" begin
+            visit!(current, node)
+            @test active_bounds() == sort(bounds)
+            @test length(space.cut_helper.relaxed_cuts) == nb_relaxed
+            @test isempty(wrong_branching_coefficients(space))
+            @test !isnothing(add_column!(new_column))
+            @test isempty(wrong_branching_coefficients(space))
+        end
+        current = node
+    end
+end
+
 function test_branch_and_price()
     @testset "[branch_and_price] branch after pricing adds a column on the last iteration (#73)" begin
         inst = fractional_root_gap_instance()
@@ -429,9 +521,9 @@ function test_branch_and_price()
         @test occursin("DB = 410.50", String(take!(io)))
     end
 
-    # Issue #88: a branching constraint is re-created, when its node is
-    # entered, from the columns that existed when it was created.
-    @testset "[branch_and_price] a column generated elsewhere gets the coefficient of a re-created branching constraint" begin
+    # Issue #88: a column generated before the node of a branching constraint is
+    # entered must have its coefficient there.
+    @testset "[branch_and_price] a column generated elsewhere gets its coefficient in a branching constraint" begin
         inst = GAPInstance(
             2, 2, [1.0 2.0; 3.0 4.0], [1.0 1.0; 1.0 1.0], [2.0, 2.0]
         )
@@ -447,7 +539,7 @@ function test_branch_and_price()
         sp_var = first(Vertigo.Reformulation.subproblem_variables(decomp, sp_id))
         orig_var = Vertigo.Reformulation.mapped_original_var(decomp, sp_id, sp_var)
         (_, up), cut_info = Vertigo.BranchCutPrice.create_branching_children(
-            space.id_counter, root, orig_var, 0.5, ws, root.dual_bound,
+            space.id_counter, root, orig_var, 0.5, root.dual_bound,
             space.cut_tracker
         )
         for (cut_id, ov) in cut_info
@@ -475,6 +567,20 @@ function test_branch_and_price()
         coeffs = Dict(t.variable => t.coefficient for t in f.terms)
         @test !isnothing(col_var)
         @test get(coeffs, col_var, 0.0) ≈ 1.0 atol = 1e-10
+    end
+
+    # The numbers of relaxed rows are counted by hand. There are four rows, and the
+    # limit applies after the move: with 1, nothing stays once two rows are relaxed.
+    for (max_rows, expected_relaxed) in (
+        (0, [0, 0, 0, 0, 0]), (1, [0, 0, 1, 0, 0]), (100, [0, 2, 1, 2, 3])
+    )
+        @testset "[branch_and_price] branching rows are complete with at most $max_rows relaxed" begin
+            visit_nodes_with_relaxed_rows(max_rows, expected_relaxed)
+        end
+    end
+
+    @testset "[branch_and_price] a negative number of relaxed branching rows is refused" begin
+        @test_throws ArgumentError BranchCutPriceConfig(max_relaxed_branching_rows = -1)
     end
 end
 

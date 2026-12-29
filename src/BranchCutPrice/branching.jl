@@ -4,7 +4,7 @@
 
 """
     create_branching_children(id_counter, parent, orig_var, x_val,
-                              ws, dual_bound, cut_tracker)
+                              dual_bound, cut_tracker)
 
 Create left and right child nodes by branching on original variable
 `orig_var`. Each child adds a robust branching constraint as a
@@ -12,22 +12,23 @@ Create left and right child nodes by branching on original variable
 
 Left child:  Σ_j λ_j · a_{i,j} ≤ ⌊x_val⌋
 Right child: Σ_j λ_j · a_{i,j} ≥ ⌈x_val⌉
+
+The cuts have no terms: `_build_missing_rows!` computes them when a node that needs
+them is entered.
 """
 function create_branching_children(
     id_counter, parent, orig_var, x_val,
-    ws, dual_bound, cut_tracker
+    dual_bound, cut_tracker
 )
-    decomp = bp_decomp(ws)
-    pool = bp_pool(ws)
     floor_val = floor(x_val)
     ceil_val = ceil(x_val)
 
-    terms = build_branching_terms(decomp, pool, orig_var)
+    no_terms() = MOI.ScalarAffineTerm{Float64}[]
 
     # Left child: ≤ floor(x_val)
     id_left = MathOptState.next_id!(cut_tracker)
     left_cut = MathOptState.LocalCut(
-        id_left, terms, MOI.LessThan(floor_val)
+        id_left, no_terms(), MOI.LessThan(floor_val)
     )
     left_fwd = (
         MathOptState.DomainChangeDiff(),
@@ -47,7 +48,7 @@ function create_branching_children(
     # Right child: ≥ ceil(x_val)
     id_right = MathOptState.next_id!(cut_tracker)
     right_cut = MathOptState.LocalCut(
-        id_right, terms, MOI.GreaterThan(ceil_val)
+        id_right, no_terms(), MOI.GreaterThan(ceil_val)
     )
     right_fwd = (
         MathOptState.DomainChangeDiff(),

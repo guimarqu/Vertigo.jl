@@ -159,6 +159,9 @@ mutable struct ColGenWorkspace{D<:AbstractDecomposition}
     ip_incumbent::Union{Nothing,MasterIpPrimalSol}
     ip_primal_bound::Union{Nothing,Float64}
     branching_constraints::Vector{ActiveBranchingConstraint}
+    # Rows of other nodes, kept in the master without their bound. Only the
+    # insertion of a column reads them.
+    relaxed_branching_constraints::Vector{ActiveBranchingConstraint}
     robust_cuts::Vector{ActiveRobustCut}
     smoothing_alpha::Float64
     max_cg_iterations::Int
@@ -212,7 +215,7 @@ function ColGenWorkspace(
         eq_art_vars, leq_art_vars, geq_art_vars,
         nothing,
         nothing, nothing,
-        ActiveBranchingConstraint[], ActiveRobustCut[],
+        ActiveBranchingConstraint[], ActiveBranchingConstraint[], ActiveRobustCut[],
         config.smoothing_alpha, config.max_cg_iterations,
         config.max_misprice_iterations,
         config.subgradient_iterations, SubgradientState(),

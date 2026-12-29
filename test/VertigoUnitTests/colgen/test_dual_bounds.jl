@@ -80,6 +80,23 @@ function test_colgen_dual_bound_pure_master_phase1()
     end
 end
 
+# The solver can return a tiny dual on a row without a bound.
+function test_colgen_dual_cost_relaxed_row()
+    @testset "[dual_bounds] a relaxed row does not count in the dual cost" begin
+        model = MOI.Utilities.Model{Float64}()
+        x = MOI.add_variable(model)
+        row = MOI.add_constraint(model, 1.0 * x, MOI.GreaterThan(3.0))
+        relaxed_row = MOI.add_constraint(model, 1.0 * x, MOI.LessThan(Inf))
+        objective = 1.0 * x
+        MOI.set(model, MOI.ObjectiveFunction{typeof(objective)}(), objective)
+        duals = Dict(TaggedCI(row) => 2.0, TaggedCI(relaxed_row) => -1e-9)
+
+        # 2 × 3, from the first row alone.
+        cost = Vertigo.ColGen._recompute_cost(DualMoiSolution(0.0, duals), model)
+        @test cost ≈ 6.0 atol=1e-10
+    end
+end
+
 function test_colgen_dual_bound_pure_master_in_cut()
     @testset "[dual_bounds] pure master variable in a robust cut" begin
         decomp = build_pure_master_y_decomp(
