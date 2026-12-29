@@ -439,7 +439,7 @@ function test_branch_and_price()
         space = BranchCutPriceWorkspace(
             build_gap_decomp(fractional_root_gap_instance()),
             BranchCutPriceConfig(
-                primal_heuristic = _ -> optimal, rmp_heuristic = false
+                primal_heuristic = (_values, _node) -> optimal, rmp_heuristic = false
             )
         )
         output = run_branch_and_price(space)
