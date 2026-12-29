@@ -107,27 +107,39 @@ end
 _is_in_master(_space, _cut) = false
 
 """
-    _separate_and_add_cuts!(space, families, node_info) -> Int
+    _separate_and_add_cuts!(space, families, node_info) -> Vector{Int}
 
 Solve the master LP, call the separators of `families` on its solution in the
 original space, and add the violated cuts to the master. Returns the number of
-cuts added.
+cuts added by each family.
 """
-function _separate_and_add_cuts!(space::BranchCutPriceWorkspace, families, node_info)::Int
+function _separate_and_add_cuts!(space::BranchCutPriceWorkspace, families, node_info)
     # Column generation can stop right after adding columns to the master. The
     # last solution then has no value for them, and reading it throws a
     # BoundsError. HiGHS still reports OPTIMAL, so always solve again.
     ColGen.solve_master_lp!(space.backend)
     x = _original_values(space, get_primal_solution(space.backend))
+    return Int[_separate_family!(space, family, x, node_info) for family in families]
+end
+
+function _separate_family!(space::BranchCutPriceWorkspace, family, x, node_info)
+    start = time_ns()
+    cuts = family.separator(x, node_info)
+    separation_time = (time_ns() - start) / 1e9
     nb_cuts = 0
-    for family in families, cut in family.separator(x, node_info)
+    for cut in cuts
         _check_cut_variables(bp_decomp(space.ws), cut)
         if _cut_violation(cut, x) > CUT_VIOLATION_TOL && !_is_in_master(space, cut)
             _add_robust_cut!(space, cut)
             nb_cuts += 1
         end
     end
-    space.total_cuts_separated += nb_cuts
+    statistics = space.cut_statistics[family.name]
+    statistics.calls += 1
+    statistics.successful_calls += nb_cuts > 0
+    statistics.cuts += nb_cuts
+    statistics.discarded_cuts += length(cuts) - nb_cuts
+    statistics.separation_time += separation_time
     return nb_cuts
 end
 
@@ -153,7 +165,8 @@ function _run_cut_rounds!(space::BranchCutPriceWorkspace, cg_output, node_info)
     nb_rounds = 0
     while !isnothing(level) && nb_rounds < ctx.max_rounds && _can_separate(cg_output)
         called = findall(i -> family_levels[i] == level && calls_left[i] > 0, eachindex(calls_left))
-        nb_cuts = _separate_and_add_cuts!(space, families[called], node_info)
+        cuts_by_family = _separate_and_add_cuts!(space, families[called], node_info)
+        nb_cuts = sum(cuts_by_family)
         calls_left[called] .-= 1
         nb_rounds += 1
 
@@ -161,9 +174,18 @@ function _run_cut_rounds!(space::BranchCutPriceWorkspace, cg_output, node_info)
         if nb_cuts > 0
             previous_lp = _master_lp_obj(cg_output)
             cg_output = _run_node_column_generation!(space)
-            is_useful = _is_useful_round(ctx, nb_cuts, previous_lp, _master_lp_obj(cg_output))
+            lp = _master_lp_obj(cg_output)
+            is_useful = _is_useful_round(ctx, nb_cuts, previous_lp, lp)
+            if node_info.depth == 0 && isfinite(lp)
+                for family in families[called[cuts_by_family .> 0]]
+                    space.cut_statistics[family.name].root_bound_gain += abs(lp - previous_lp)
+                end
+            end
         end
         level = _next_level(level, _available_levels(family_levels, calls_left), is_useful)
+    end
+    for (family, calls) in zip(families, calls_left)
+        space.cut_statistics[family.name].nodes += calls < family.max_rounds
     end
     return cg_output
 end

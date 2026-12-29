@@ -36,7 +36,7 @@ function test_cut_separation_after_column_insertion()
         column = MOI.add_variable(space.backend)
         MOI.add_constraint(space.backend, column, MOI.GreaterThan(0.0))
 
-        @test _separate_and_add_cuts!(space, space.cut_families, _node_info(space, 0)) == 0
+        @test _separate_and_add_cuts!(space, space.cut_families, _node_info(space, 0)) == [0]
 
         # The point to separate assigns every task exactly once.
         x = only(separated)
@@ -72,7 +72,7 @@ function test_cut_separation_max_cut_rounds()
             @test output.status == Vertigo.OPTIMAL
             @test output.incumbent.obj_value ≈ 7.0 atol=1e-6
             @test (calls[] > 0) == separates
-            @test (space.total_cuts_separated > 0) == separates
+            @test (output.cut_statistics[:separator].cuts > 0) == separates
         end
     end
 end
