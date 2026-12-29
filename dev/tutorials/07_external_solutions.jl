@@ -114,7 +114,8 @@ solution_summary(model)
 #
 # `primal_heuristic` is called at each node that is about to be branched,
 # with the master LP solution as a dictionary from your variables to their
-# values. This one rounds it: each task goes to the machine where its value
+# values, and with the node, which is not needed here. This one rounds the
+# solution: each task goes to the machine where its value
 # is the largest, if there is room, else to the next one. It gives up, by
 # returning `nothing`, if a task fits nowhere.
 
@@ -151,7 +152,7 @@ model, decomposition = decompose(data)
 x = model[:x]
 config = BranchCutPriceConfig(
     node_limit = 2, rmp_heuristic = false,
-    primal_heuristic = values -> round_master_solution(values, x),
+    primal_heuristic = (values, _node) -> round_master_solution(values, x),
 )
 solve!(model, decomposition, config)
 @assert has_values(model) #hide
@@ -169,7 +170,7 @@ x = model[:x]
 known = Dict(x[k, t] => 1.0 for (t, k) in machine_of)
 config = BranchCutPriceConfig(
     initial_solution = known,
-    primal_heuristic = values -> round_master_solution(values, x),
+    primal_heuristic = (values, _node) -> round_master_solution(values, x),
 )
 solve!(model, decomposition, config)
 @assert termination_status(model) == MOI.OPTIMAL #hide
