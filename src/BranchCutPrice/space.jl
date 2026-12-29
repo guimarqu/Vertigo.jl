@@ -46,12 +46,13 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S<:Union{Nothing,AbstractCutSeparato
     cut_tracker::MathOptState.LocalCutTracker
     cut_helper::MathOptState.LocalCutTrackerHelper
     branching_cut_info::Dict{Int,Any}
-    # By cut id. The terms of a branching constraint only cover the columns that
+    # By row id. The terms of a branching constraint only cover the columns that
     # were in the pool when it was created.
     pool_size_at_branching_creation::Dict{Int,Int}
-    # Only for the branching rows in the master since the last node: each one
-    # covers all the columns that were in the pool at that time.
-    pool_size_at_last_row_update::Dict{TaggedCI,Int}
+    # Branching rows in the master at the last update, and the size of the pool
+    # then: these rows cover all the columns it had.
+    rows_at_last_update::Set{TaggedCI}
+    pool_size_at_last_update::Int
     id_counter::TreeSearch.NodeIdCounter
     incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
     last_ip_incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
@@ -129,7 +130,7 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         cut_tracker, cut_helper,
         Dict{Int,Any}(),
         Dict{Int,Int}(),
-        Dict{TaggedCI,Int}(),
+        Set{TaggedCI}(), 0,
         TreeSearch.NodeIdCounter(),
         nothing, nothing,
         is_minimization(cg_ws) ? -Inf : Inf,

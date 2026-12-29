@@ -13,15 +13,15 @@ struct BPEvaluator <: TreeSearch.AbstractNodeEvaluator end
 function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
     bcs = bp_branching_constraints(space.ws)
     empty!(bcs)
-    pool_sizes = Dict{TaggedCI,Int}()
-    for (cut_id, ci) in space.cut_helper.active_cuts
-        ov = space.branching_cut_info[cut_id]
+    rows = MathOptState.active_rows(space.cut_helper)
+    for (row_id, ci) in rows
+        ov = space.branching_cut_info[row_id]
         push!(bcs, ColGen.ActiveBranchingConstraint(ci, ov))
-        pool_size = _pool_size_when_row_was_complete(space, cut_id, ci)
+        pool_size = _pool_size_when_row_was_complete(space, row_id, ci)
         _add_missing_column_coefficients!(space, ci, ov, pool_size)
-        pool_sizes[ci] = nb_columns(bp_pool(space.ws))
     end
-    space.pool_size_at_last_row_update = pool_sizes
+    space.rows_at_last_update = Set(values(rows))
+    space.pool_size_at_last_update = nb_columns(bp_pool(space.ws))
     return
 end
 
@@ -29,9 +29,11 @@ end
 # that time. Any other row was just re-created with the columns that existed when
 # its constraint was created. MOI never reuses the index of a deleted row, so an
 # index already seen is still the same row.
-function _pool_size_when_row_was_complete(space::BranchCutPriceWorkspace, cut_id, ci)
-    at_creation = get(space.pool_size_at_branching_creation, cut_id, 0)
-    return get(space.pool_size_at_last_row_update, ci, at_creation)
+function _pool_size_when_row_was_complete(space::BranchCutPriceWorkspace, row_id, ci)
+    if ci in space.rows_at_last_update
+        return space.pool_size_at_last_update
+    end
+    return get(space.pool_size_at_branching_creation, row_id, 0)
 end
 
 # The columns generated in other nodes, while the row was not in the master, get

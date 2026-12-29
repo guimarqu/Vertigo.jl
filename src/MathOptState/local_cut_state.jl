@@ -81,6 +81,14 @@ Create a helper with no active cuts.
 LocalCutTrackerHelper() = LocalCutTrackerHelper(Dict{Int,TaggedCI}())
 
 """
+    active_rows(helper::LocalCutTrackerHelper) -> Dict{Int,TaggedCI}
+
+Return the constraint index of each local row currently in the model, by id.
+Read-only: the tracker updates it when rows are added or removed.
+"""
+active_rows(helper::LocalCutTrackerHelper) = helper.active_cuts
+
+"""
     LocalCutTracker <: AbstractMathOptStateTracker
 
 Tracker for locally-scoped cuts added and removed during B&B tree navigation.
