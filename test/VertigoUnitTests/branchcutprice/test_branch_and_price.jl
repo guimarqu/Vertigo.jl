@@ -31,22 +31,6 @@ function wrong_branching_coefficients(space)
     return wrong
 end
 
-# Evaluates the nodes as usual, and looks for wrong coefficients in the branching
-# rows when each node is entered and once it is evaluated.
-struct RowScanEvaluator <: Vertigo.TreeSearch.AbstractNodeEvaluator
-    wrong_at_entry::Vector{Tuple{Int,MOI.VariableIndex}}
-    wrong_after_evaluation::Vector{Tuple{Int,MOI.VariableIndex}}
-end
-
-RowScanEvaluator() = RowScanEvaluator([], [])
-
-function Vertigo.TreeSearch.evaluate!(evaluator::RowScanEvaluator, space, node)
-    append!(evaluator.wrong_at_entry, wrong_branching_coefficients(space))
-    status = Vertigo.TreeSearch.evaluate!(BPEvaluator(), space, node)
-    append!(evaluator.wrong_after_evaluation, wrong_branching_coefficients(space))
-    return status
-end
-
 function test_branch_and_price()
     @testset "[branch_and_price] branch after pricing adds a column on the last iteration (#73)" begin
         inst = fractional_root_gap_instance()
@@ -576,26 +560,68 @@ function test_branch_and_price()
         @test row_coefficients() == expected
     end
 
-    # The instance of "fully explored tree reports OPTIMAL", of optimum 160.
+    # Two levels of branching: on `a` at the root, then on `b` at its up child. A
+    # column is generated at each visit, by hand: a search would not always
+    # generate the same ones.
     @testset "[branch_and_price] a full scan of the pool finds no wrong branching coefficient" begin
         inst = GAPInstance(
-            3, 6,
-            [10.0 12 13 14 15 17; 21 22 23 24 25 28; 31 32 33 34 35 36],
-            [6.0 6 6 6 6 6; 4 4 4 4 4 4; 2 2 2 2 2 2],
-            [10.0, 10.0, 10.0]
+            2, 3, [1.0 2.0 3.0; 3.0 4.0 5.0], ones(2, 3), [3.0, 3.0]
         )
-        space = BranchCutPriceWorkspace(
-            build_gap_decomp(inst), BranchCutPriceConfig(rmp_heuristic = false)
-        )
-        evaluator = RowScanEvaluator()
-        output = Vertigo.TreeSearch.search(
-            DualBoundBestFirstStrategy(), space, evaluator
-        )
-        @test output.status == Vertigo.OPTIMAL
-        @test output.incumbent.obj_value ≈ 160.0 atol = 1e-6
-        # Without a coefficient to add, the next check would prove nothing.
-        @test !isempty(evaluator.wrong_at_entry)
-        @test isempty(evaluator.wrong_after_evaluation)
+        space = BranchCutPriceWorkspace(build_gap_decomp(inst), BranchCutPriceConfig())
+        ws = space.ws
+        sp_id = PricingSubproblemId(1)
+        a, b, c = collect(subproblem_variables(ws.decomp, sp_id))
+
+        function add_column!(sp_vars)
+            sol = Vertigo.Reformulation._SpSolution(
+                sp_id, -1.0, [(var, 1.0) for var in sp_vars]
+            )
+            return Vertigo.ColGen._insert_column!(
+                ws, Vertigo.ColGen.Phase2(),
+                Vertigo.ColGen.PricingPrimalSolution(sp_id, sol)
+            )
+        end
+        function branch_on(node, sp_var)
+            orig_var = Vertigo.Reformulation.mapped_original_var(ws.decomp, sp_id, sp_var)
+            children, cut_info = Vertigo.BranchCutPrice.create_branching_children(
+                space.id_counter, node, orig_var, 0.5, ws, node.dual_bound,
+                space.cut_tracker
+            )
+            for (row_id, branched_var) in cut_info
+                space.branching_cut_info[row_id] = branched_var
+            end
+            return children
+        end
+
+        root = Vertigo.TreeSearch.new_root(space)
+        add_column!([a])
+        a_down, a_up = branch_on(root, a)
+        Vertigo.TreeSearch.transition!(space, root, a_up)
+        Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
+        add_column!([a, b])
+        b_down, b_up = branch_on(a_up, b)
+
+        # Coefficients to add when the node is entered, counted by hand: the uses
+        # of the branched variable in the columns generated since the constraint
+        # was created, unless its row stayed in the master.
+        current = a_up
+        for (name, node, nb_missing, new_column) in [
+            ("child", b_up, 0, [a, c]),
+            ("other branch", a_down, 2, [b, c]),
+            ("back, two rows re-created", b_up, 3, [a, b, c]),
+            ("sibling, the row on a stays", b_down, 2, [b]),
+            ("other branch again", a_down, 3, [c]),
+        ]
+            @testset "$name" begin
+                Vertigo.TreeSearch.transition!(space, current, node)
+                @test length(wrong_branching_coefficients(space)) == nb_missing
+                Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
+                @test isempty(wrong_branching_coefficients(space))
+                @test !isnothing(add_column!(new_column))
+                @test isempty(wrong_branching_coefficients(space))
+            end
+            current = node
+        end
     end
 end
 
