@@ -130,14 +130,18 @@ violation
 
 # ## The separator
 #
-# Vertigo calls the separator with the master solution as a dictionary from
-# your variables to their values — with `@dantzig_wolfe`, the keys are the
-# JuMP `VariableRef`s. It returns the violated cuts as `SeparatedCut`s on
+# The separator is a function. Vertigo calls it with the master solution as a
+# dictionary from your variables to their values — with `@dantzig_wolfe`, the
+# keys are the JuMP `VariableRef`s — and with the node of the search tree,
+# which is not needed here. It returns the violated cuts as `SeparatedCut`s on
 # the same keys, or none. A variable at zero may be missing from the
-# dictionary, hence `get`:
+# dictionary, hence `get`.
+#
+# This function has a state, the separation LP, which changes at each call.
+# [With or without a state](@ref) says when that matters:
 
 function capacity_separator(y)
-    return CustomCutSeparator() do values
+    return function (values, _node)
         ȳ = [get(values, y[k], 0.0) for k in machines]
         violation, ψ_value = most_violated(ȳ)
         if violation >= 1 - 1e-6
@@ -192,7 +196,8 @@ y = model[:y]
 #
 # Limits: the cuts must be linear in your variables (robust cuts); cuts on
 # the columns, such as subset-row cuts, are not supported. Vertigo does not
-# check that a cut is valid. How the rounds alternate with column
+# check that a cut is valid, and a cut must be valid for the whole problem, not
+# only at the node where it is found. How the rounds alternate with column
 # generation, and when they stop, is on [Cut separation](@ref).
 #
 # Next, [starting from known solutions](07_external_solutions.md).

@@ -85,3 +85,10 @@ whole search, and a column generation run stops at whichever comes first.
 ```@docs
 BranchCutPriceConfig
 ```
+
+A separator and a primal heuristic receive the node; a separator returns cuts:
+
+```@docs
+NodeInfo
+SeparatedCut
+```

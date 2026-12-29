@@ -84,13 +84,13 @@ function _original_values(
 end
 
 """
-    _separate_and_add_cuts!(space, cg_output) -> Int
+    _separate_and_add_cuts!(space, cg_output, node_info) -> Int
 
 Project the master LP solution to original space, separate cuts,
 and add them to the master. Returns the number of cuts added.
 """
 function _separate_and_add_cuts!(
-    space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput
+    space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput, node_info
 )::Int
     isnothing(space.separator) && return 0
     space.cutcolgen_ctx.max_rounds == 0 && return 0
@@ -101,7 +101,7 @@ function _separate_and_add_cuts!(
     # BoundsError. HiGHS still reports OPTIMAL, so always solve again.
     ColGen.solve_master_lp!(space.backend)
     x = _original_values(space, get_primal_solution(space.backend))
-    cuts = separate(space.separator, x)
+    cuts = space.separator(x, node_info)
     for cut in cuts
         _add_robust_cut!(space, cut)
     end

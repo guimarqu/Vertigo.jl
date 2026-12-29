@@ -3,14 +3,6 @@
 # SPDX-License-Identifier: MIT
 
 """
-    AbstractCutSeparator
-
-Interface for robust cut separators. Implement `separate(s, x)` to
-return a vector of `SeparatedCut` from a fractional solution `x`.
-"""
-abstract type AbstractCutSeparator end
-
-"""
     SeparatedCut{X}
 
 A robust cut expressed as a linear function of original variables.
@@ -28,25 +20,3 @@ struct SeparatedCut{X}
         MOI.EqualTo{Float64}
     }
 end
-
-"""
-    separate(separator, x) -> Vector{SeparatedCut{X}}
-
-Separate robust cuts violated by the fractional solution `x`.
-`x` is an `OrderedDict{X,Float64}` mapping original variables to values.
-"""
-function separate end
-
-"""
-    CustomCutSeparator <: AbstractCutSeparator
-
-Wraps a user callback for cut separation.
-
-# Fields
-- `callback`: function `(x::OrderedDict{X,Float64}) -> Vector{SeparatedCut{X}}`.
-"""
-struct CustomCutSeparator <: AbstractCutSeparator
-    callback::Function
-end
-
-separate(s::CustomCutSeparator, x) = s.callback(x)
