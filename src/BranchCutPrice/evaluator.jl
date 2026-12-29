@@ -12,18 +12,22 @@ struct BPEvaluator <: TreeSearch.AbstractNodeEvaluator end
 
 # Tell the column generation which branching rows the master has.
 function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
-    active = bp_branching_constraints(space.ws)
-    _replace_constraints!(active, space.cut_helper.active_cuts, space.branching_cut_info)
-
-    relaxed = bp_relaxed_branching_constraints(space.ws)
-    _replace_constraints!(relaxed, space.cut_helper.relaxed_cuts, space.branching_cut_info)
+    active = MathOptState.active_rows(space.local_row_helper)
+    _replace_constraints!(
+        bp_branching_constraints(space.ws), active, space.branching_variables
+    )
+    relaxed = MathOptState.relaxed_rows(space.local_row_helper)
+    _replace_constraints!(
+        bp_relaxed_branching_constraints(space.ws), relaxed, space.branching_variables
+    )
     return
 end
 
-function _replace_constraints!(constraints, rows, branched_vars)
+function _replace_constraints!(constraints, rows, branching_variables)
     empty!(constraints)
-    for (cut_id, row) in rows
-        push!(constraints, ColGen.ActiveBranchingConstraint(row, branched_vars[cut_id]))
+    for (row_id, ci) in rows
+        orig_var = branching_variables[row_id]
+        push!(constraints, ColGen.ActiveBranchingConstraint(ci, orig_var))
     end
     return
 end
@@ -174,11 +178,12 @@ function _node_info(space::BranchCutPriceWorkspace, depth)
     X = orig_var_type(bp_decomp(space.ws))
     branching = Pair{X,Union{MOI.LessThan{Float64},MOI.GreaterThan{Float64}}}[]
     # The ids increase with the depth.
-    for (cut_id, row) in sort!(collect(space.cut_helper.active_cuts); by = first)
+    rows = MathOptState.active_rows(space.local_row_helper)
+    for (row_id, tagged_ci) in sort!(collect(rows); by = first)
         set = with_typed_ci(
-            ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), row
+            ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), tagged_ci
         )
-        push!(branching, space.branching_cut_info[cut_id] => set)
+        push!(branching, space.branching_variables[row_id] => set)
     end
     return NodeInfo{X}(depth, space.nodes_explored, branching)
 end

@@ -2,13 +2,15 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
+using Vertigo.MathOptState: active_rows, relaxed_rows
+
 # Coefficients of the branching rows in the master, relaxed or not, that differ from
 # the use of the branched variable in a column, for each column of the pool.
 function wrong_branching_coefficients(space)
     decomp = space.ws.decomp
     wrong = Tuple{Int,MOI.VariableIndex}[]
-    for (cut_id, row) in merge(space.cut_helper.active_cuts, space.cut_helper.relaxed_cuts)
-        f = Vertigo.Reformulation.with_typed_ci(row) do ci
+    for (row_id, tagged_ci) in merge(active_rows(space.local_row_helper), relaxed_rows(space.local_row_helper))
+        f = Vertigo.Reformulation.with_typed_ci(tagged_ci) do ci
             MOI.get(space.backend, MOI.ConstraintFunction(), ci)
         end
         coefficients = Dict(t.variable => t.coefficient for t in f.terms)
@@ -17,11 +19,11 @@ function wrong_branching_coefficients(space)
             expected = sum(
                 value for (sp_var, value) in Vertigo.Reformulation.nonzero_entries(rec.solution)
                 if Vertigo.Reformulation.mapped_original_var(decomp, sp_id, sp_var) ==
-                    space.branching_cut_info[cut_id];
+                    space.branching_variables[row_id];
                 init = 0.0
             )
             if !isapprox(get(coefficients, col_var, 0.0), expected; atol = 1e-10)
-                push!(wrong, (cut_id, col_var))
+                push!(wrong, (row_id, col_var))
             end
         end
     end
@@ -49,17 +51,17 @@ function visit_nodes_with_relaxed_rows(max_relaxed_branching_rows, expected_rela
     end
     function branch_on(node, sp_var)
         orig_var = Vertigo.Reformulation.mapped_original_var(ws.decomp, sp_id, sp_var)
-        children, cut_info = Vertigo.BranchCutPrice.create_branching_children(
-            space.id_counter, node, orig_var, 0.5, node.dual_bound, space.cut_tracker
+        children, branched_variables = Vertigo.BranchCutPrice.create_branching_children(
+            space.id_counter, node, orig_var, 0.5, node.dual_bound, space.local_row_tracker
         )
-        merge!(space.branching_cut_info, Dict(cut_info))
+        merge!(space.branching_variables, Dict(branched_variables))
         return children
     end
     function visit!(from, to)
         Vertigo.TreeSearch.transition!(space, from, to)
         Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)
     end
-    active_bounds() = sort(map(collect(values(space.cut_helper.active_cuts))) do row
+    active_bounds() = sort(map(collect(values(active_rows(space.local_row_helper)))) do row
         set = Vertigo.Reformulation.with_typed_ci(row) do ci
             MOI.get(space.backend, MOI.ConstraintSet(), ci)
         end
@@ -85,7 +87,7 @@ function visit_nodes_with_relaxed_rows(max_relaxed_branching_rows, expected_rela
         @testset "$name" begin
             visit!(current, node)
             @test active_bounds() == sort(bounds)
-            @test length(space.cut_helper.relaxed_cuts) == nb_relaxed
+            @test length(relaxed_rows(space.local_row_helper)) == nb_relaxed
             @test isempty(wrong_branching_coefficients(space))
             @test !isnothing(add_column!(new_column))
             @test isempty(wrong_branching_coefficients(space))
@@ -538,12 +540,12 @@ function test_branch_and_price()
         sp_id = PricingSubproblemId(1)
         sp_var = first(Vertigo.Reformulation.subproblem_variables(decomp, sp_id))
         orig_var = Vertigo.Reformulation.mapped_original_var(decomp, sp_id, sp_var)
-        (_, up), cut_info = Vertigo.BranchCutPrice.create_branching_children(
+        (_, up), branched_variables = Vertigo.BranchCutPrice.create_branching_children(
             space.id_counter, root, orig_var, 0.5, root.dual_bound,
-            space.cut_tracker
+            space.local_row_tracker
         )
-        for (cut_id, ov) in cut_info
-            space.branching_cut_info[cut_id] = ov
+        for (row_id, ov) in branched_variables
+            space.branching_variables[row_id] = ov
         end
 
         # A column using the branched variable once, generated while the

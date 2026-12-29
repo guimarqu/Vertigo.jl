@@ -41,7 +41,7 @@ each element is applied with its corresponding helper.
 
 # Example
 ```julia
-helpers = (domain_helper, cut_helper, fix_helper)
+helpers = (domain_helper, row_helper, fix_helper)
 fwd!, bwd! = MathOptState.make_transition_callbacks(backend, helpers)
 # Now transition_to! works with nodes whose diffs are tuples
 ```

@@ -43,9 +43,9 @@ mutable struct BranchCutPriceWorkspace{Ws,B,F,H} <: TreeSearch.AbstractSearchSpa
     ws::Ws
     backend::B
     domain_helper::MathOptState.DomainChangeTrackerHelper
-    cut_tracker::MathOptState.LocalCutTracker
-    cut_helper::MathOptState.LocalCutTrackerHelper
-    branching_cut_info::Dict{Int,Any}
+    local_row_tracker::MathOptState.LocalRowTracker
+    local_row_helper::MathOptState.LocalRowTrackerHelper
+    branching_variables::Dict{Int,Any}
     id_counter::TreeSearch.NodeIdCounter
     incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
     last_ip_incumbent::Union{Nothing,ColGen.MasterIpPrimalSol}
@@ -116,12 +116,12 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
     master = bp_master_model(cg_ws)
     tracker = MathOptState.DomainChangeTracker()
     domain_helper = MathOptState.transform_model!(tracker, master)
-    cut_tracker = MathOptState.LocalCutTracker()
-    cut_helper = MathOptState.transform_model!(cut_tracker, master)
+    local_row_tracker = MathOptState.LocalRowTracker()
+    local_row_helper = MathOptState.transform_model!(local_row_tracker, master)
 
     space = BranchCutPriceWorkspace(
         cg_ws, master, domain_helper,
-        cut_tracker, cut_helper,
+        local_row_tracker, local_row_helper,
         Dict{Int,Any}(),
         TreeSearch.NodeIdCounter(),
         nothing, nothing,
@@ -181,11 +181,11 @@ end
 function TreeSearch.new_root(space::BranchCutPriceWorkspace)
     empty_fwd = (
         MathOptState.DomainChangeDiff(),
-        MathOptState.LocalCutChangeDiff()
+        MathOptState.LocalRowChangeDiff()
     )
     empty_bwd = (
         MathOptState.DomainChangeDiff(),
-        MathOptState.LocalCutChangeDiff()
+        MathOptState.LocalRowChangeDiff()
     )
     node = TreeSearch.root_node(
         space.id_counter,
@@ -245,15 +245,15 @@ end
 # column: `ColGen._insert_column!` gives it to them.
 function _build_missing_rows!(space::BranchCutPriceWorkspace, node)
     while !isnothing(node)
-        _, cut_diff = node.local_forward_diff
-        for change in cut_diff.add_cuts
-            cut = change.cut
-            if !MathOptState.has_row(space.cut_helper, cut.id)
-                orig_var = space.branching_cut_info[cut.id]
+        _, row_diff = node.local_forward_diff
+        for change in row_diff.add_rows
+            row = change.row
+            if !MathOptState.has_row(space.local_row_helper, row.id)
+                orig_var = space.branching_variables[row.id]
                 terms = build_branching_terms(
                     bp_decomp(space.ws), bp_pool(space.ws), orig_var
                 )
-                copy!(cut.terms, terms)
+                copy!(row.terms, terms)
             end
         end
         node = node.parent
@@ -265,12 +265,12 @@ function TreeSearch.transition!(
     space::BranchCutPriceWorkspace, current, next
 )
     fwd!, bwd! = MathOptState.make_transition_callbacks(
-        space.backend, (space.domain_helper, space.cut_helper)
+        space.backend, (space.domain_helper, space.local_row_helper)
     )
     _build_missing_rows!(space, next)
     TreeSearch.transition_to!(current, next, fwd!, bwd!)
     MathOptState.delete_oldest_relaxed_rows!(
-        space.backend, space.cut_helper, space.max_relaxed_branching_rows
+        space.backend, space.local_row_helper, space.max_relaxed_branching_rows
     )
     return
 end
@@ -336,12 +336,12 @@ function TreeSearch.branch!(space::BranchCutPriceWorkspace, node)
     end
     branching_frac = x_val - floor(x_val)
 
-    children, cut_info = create_branching_children(
+    children, branched_variables = create_branching_children(
         space.id_counter, node, orig_var, x_val,
-        node.dual_bound, space.cut_tracker
+        node.dual_bound, space.local_row_tracker
     )
-    for (cut_id, ov) in cut_info
-        space.branching_cut_info[cut_id] = ov
+    for (row_id, ov) in branched_variables
+        space.branching_variables[row_id] = ov
     end
     children[1].user_data.branching_var = orig_var
     children[1].user_data.parent_lp_obj = parent_lp
@@ -429,16 +429,16 @@ function TreeSearch.ts_branching_description(
     s::BranchCutPriceWorkspace, node::TreeSearch.SearchNode
 )
     TreeSearch.is_root(node) && return nothing
-    _, cut_diff = node.local_forward_diff
-    isempty(cut_diff.add_cuts) && return nothing
-    cut = cut_diff.add_cuts[1].cut
-    orig_var = get(s.branching_cut_info, cut.id, nothing)
+    _, row_diff = node.local_forward_diff
+    isempty(row_diff.add_rows) && return nothing
+    row = row_diff.add_rows[1].row
+    orig_var = get(s.branching_variables, row.id, nothing)
     isnothing(orig_var) && return nothing
-    if cut.set isa MOI.LessThan
-        rhs = cut.set.upper
+    if row.set isa MOI.LessThan
+        rhs = row.set.upper
         return "$(orig_var) <= $(Int(rhs))"
-    elseif cut.set isa MOI.GreaterThan
-        rhs = cut.set.lower
+    elseif row.set isa MOI.GreaterThan
+        rhs = row.set.lower
         return "$(orig_var) >= $(Int(rhs))"
     end
     return nothing
