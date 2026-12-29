@@ -21,6 +21,7 @@ using ..Branching: bp_decomp, bp_pool, bp_branching_constraints,
 
 include("bp_output.jl")
 include("branching.jl")
+include("cut_family.jl")
 include("cut_col_gen.jl")
 include("config.jl")
 include("space.jl")
@@ -33,7 +34,7 @@ include("dot_logger.jl")
 export BPEvaluator, BPOutput
 export BPStatus, OPTIMAL, INFEASIBLE, NODE_LIMIT, TIME_LIMIT, UNBOUNDED,
     BRANCHING_INCOMPLETE, WEAK_DUAL_BOUND, SEARCH_INCOMPLETE
-export BranchCutPriceConfig, BranchCutPriceWorkspace
+export BranchCutPriceConfig, BranchCutPriceWorkspace, CutFamily
 export run_branch_and_price
 export BPDotLoggerContext
 

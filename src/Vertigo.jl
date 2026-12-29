@@ -106,7 +106,7 @@ public run_branch_and_price
 public TreeSearchLoggerContext
 
 # Robust cut separation
-export SeparatedCut
+export SeparatedCut, CutFamily
 
 # Node given to the cut separator and the primal heuristic
 public NodeInfo

@@ -39,7 +39,7 @@ ws = Vertigo.BranchCutPriceWorkspace(decomp, BranchCutPriceConfig(...))
 output = Vertigo.run_branch_and_price(ws)
 ```
 """
-mutable struct BranchCutPriceWorkspace{Ws,B,S,H} <: TreeSearch.AbstractSearchSpace
+mutable struct BranchCutPriceWorkspace{Ws,B,F,H} <: TreeSearch.AbstractSearchSpace
     ws::Ws
     backend::B
     domain_helper::MathOptState.DomainChangeTrackerHelper
@@ -72,7 +72,7 @@ mutable struct BranchCutPriceWorkspace{Ws,B,S,H} <: TreeSearch.AbstractSearchSpa
     last_rmp_end::Float64  # `time()` at the end of its last run, or at the start
     time_limit::Float64
     deadline::Float64      # absolute `time()` of the end of the search
-    separator::S
+    cut_families::F
     cutcolgen_ctx::CutColGenContext
     total_cuts_separated::Int
     branching_strategy::AbstractBranchingStrategy
@@ -143,8 +143,10 @@ function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
         time(),
         config.time_limit,
         Inf,
-        config.separator,
-        CutColGenContext(config.max_cut_rounds, config.min_gap_improvement),
+        config.cut_families,
+        CutColGenContext(
+            config.max_cut_rounds, config.min_cuts, config.min_gap_improvement
+        ),
         0,
         effective_strategy,
         config.log_level,
