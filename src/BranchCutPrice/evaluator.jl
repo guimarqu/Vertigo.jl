@@ -12,16 +12,18 @@ struct BPEvaluator <: TreeSearch.AbstractNodeEvaluator end
 
 # Tell the column generation which branching rows the master has.
 function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
-    helper = space.cut_helper
-    for (constraints, rows) in (
-        (bp_branching_constraints(space.ws), helper.active_cuts),
-        (bp_relaxed_branching_constraints(space.ws), helper.relaxed_cuts)
-    )
-        empty!(constraints)
-        for (cut_id, row) in rows
-            orig_var = space.branching_cut_info[cut_id]
-            push!(constraints, ColGen.ActiveBranchingConstraint(row, orig_var))
-        end
+    active = bp_branching_constraints(space.ws)
+    _replace_constraints!(active, space.cut_helper.active_cuts, space.branching_cut_info)
+
+    relaxed = bp_relaxed_branching_constraints(space.ws)
+    _replace_constraints!(relaxed, space.cut_helper.relaxed_cuts, space.branching_cut_info)
+    return
+end
+
+function _replace_constraints!(constraints, rows, branched_vars)
+    empty!(constraints)
+    for (cut_id, row) in rows
+        push!(constraints, ColGen.ActiveBranchingConstraint(row, branched_vars[cut_id]))
     end
     return
 end
