@@ -523,7 +523,7 @@ end
 function test_angle_reads_robust_cut_row()
     ws = _build_lagrangian_ctx()
     cut = _add_empty_geq_row!(ws, 2.0)
-    push!(ws.robust_cuts, ActiveRobustCut(cut, Dict((1, 1) => 1.0)))
+    push!(ws.robust_cuts, ActiveRobustCut(ws.decomp, cut, Dict((1, 1) => 1.0)))
     # cut row: g = 2 (no column), dual 0 → 2: 2 * 2 = 4; total -2 + 4 = 2 > 0
     stab, out = _stab_for_angle(ws, [cut => 0.0], [cut => 2.0], _NO_ORACLE_SOLS)
     update_stabilization_after_iter!(stab, out)
@@ -555,7 +555,7 @@ end
 function test_angle_subtracts_column_activity_in_cut_row()
     ws = _build_lagrangian_ctx()
     cut = _add_empty_geq_row!(ws, 2.0)
-    push!(ws.robust_cuts, ActiveRobustCut(cut, Dict((1, 1) => 1.0)))
+    push!(ws.robust_cuts, ActiveRobustCut(ws.decomp, cut, Dict((1, 1) => 1.0)))
     # Subproblem 1's oracle solution is task 1, of value -1 at π̃₀:
     # multiplicity 1 (the convexity upper bound). It covers coupling row 1 (no dual change) and
     # the cut: g = 2 - 1 = 1, dual 0 → 1.5: 1.5. Total -2 + 1.5 = -0.5 ≤ 0,

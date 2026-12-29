@@ -35,9 +35,9 @@ function test_reduced_costs_cuts_and_branching()
         ws = ColGenWorkspace(build_gap_decomp(inst), ColGenConfig())
         cut, zero_dual_cut, second_cut, branching = _leq_row.(901:904)
         X = Tuple{Int,Int}
-        push!(ws.robust_cuts, ActiveRobustCut{X}(cut, Dict((1, 1) => 2.0, (1, 2) => 1.0)))
-        push!(ws.robust_cuts, ActiveRobustCut{X}(zero_dual_cut, Dict((1, 1) => 7.0)))
-        push!(ws.robust_cuts, ActiveRobustCut{X}(second_cut, Dict((1, 1) => 1.0)))
+        push!(ws.robust_cuts, ActiveRobustCut(ws.decomp, cut, Dict((1, 1) => 2.0, (1, 2) => 1.0)))
+        push!(ws.robust_cuts, ActiveRobustCut(ws.decomp, zero_dual_cut, Dict((1, 1) => 7.0)))
+        push!(ws.robust_cuts, ActiveRobustCut(ws.decomp, second_cut, Dict((1, 1) => 1.0)))
         push!(ws.branching_constraints, ActiveBranchingConstraint{X}(branching, (1, 1)))
         dual_sol = _make_dual_sol(0.0, Dict(
             cut => -3.0, zero_dual_cut => 0.0, second_cut => -0.5, branching => -4.0

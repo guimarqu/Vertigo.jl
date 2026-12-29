@@ -53,7 +53,7 @@ function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     tagged = TaggedCI(ci)
     push!(
         bp_robust_cuts(ws),
-        ColGen.ActiveRobustCut(tagged, cut.coefficients)
+        ColGen.ActiveRobustCut(bp_decomp(ws), tagged, cut.coefficients)
     )
     return tagged
 end

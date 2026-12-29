@@ -385,7 +385,7 @@ function test_setup_reformulation_phase0_cut()
             MOI.GreaterThan(1.0)
         )
         push!(ws.robust_cuts,
-            Vertigo.ColGen.ActiveRobustCut(TaggedCI(ci), Dict{Int,Float64}())
+            Vertigo.ColGen.ActiveRobustCut(ws.decomp, TaggedCI(ci), Dict{Int,Float64}())
         )
 
         Vertigo.ColGen.setup_reformulation!(ws, Phase0())

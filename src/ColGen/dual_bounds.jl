@@ -53,11 +53,8 @@ function _pure_master_row_entries(ws::ColGenWorkspace)
             push!(entries[y_id], CouplingEntry(bc.constraint_index, 1.0))
         end
     end
-    for cut in ws.robust_cuts, (orig_var, coefficient) in cut.coefficients
-        y_id = mapped_pure_master_var(decomp, orig_var)
-        if !isnothing(y_id)
-            push!(entries[y_id], CouplingEntry(cut.constraint_index, coefficient))
-        end
+    for cut in ws.robust_cuts, (y_id, coefficient) in cut.pure_master_coefficients
+        push!(entries[y_id], CouplingEntry(cut.constraint_index, coefficient))
     end
     return entries
 end
