@@ -164,25 +164,23 @@ and the next ones only when the first ones no longer help.
 ```@example cuts
 no_cut(_values, _node) = SeparatedCut{VariableRef}[]
 config = BranchCutPriceConfig(cut_families = [
-    CutFamily(:easy, no_cut; validity = :global),
-    CutFamily(:expensive, no_cut; validity = :global, level = 2, max_rounds = 5),
+    CutFamily(:easy, no_cut),
+    CutFamily(:expensive, no_cut; level = 2, max_rounds = 5),
 ])
 nothing # hide
 ```
 
-- `validity = :global` states that the cuts are valid for the whole problem. It has
-  no default, because cuts that are not would remove solutions
 - `level` is 1 by default. Families of the same level are called in the same round
 - `max_rounds` limits the calls to the separator per node
 
-`separator = f` is a shorthand for one `:global` family of level 1.
+`separator = f` is a shorthand for one family with the default settings.
 
 A level can also be a function of the node, which returns `nothing` to leave the
 family out. To separate at the root only:
 
 ```@example cuts
 at_root(node) = node.depth == 0 ? 1 : nothing
-CutFamily(:root_only, no_cut; validity = :global, level = at_root)
+CutFamily(:root_only, no_cut; level = at_root)
 nothing # hide
 ```
 
@@ -307,8 +305,8 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 
 ## Limits
 
-- A cut must be valid for the whole problem: `validity = :subtree` is not
-  supported yet.
+- A cut must be valid for the whole problem, and it is active at every node:
+  there are no cuts for one part of the tree.
 - Only robust cuts: a cut is linear in the original variables. Cuts on the
   columns themselves (such as subset-row cuts) are not supported.
 - The separator sees the master solution in your variables only: it cannot

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 """
-    CutFamily(name, separator; validity, level = 1, max_rounds = typemax(Int))
+    CutFamily(name, separator; level = 1, max_rounds = typemax(Int))
 
 A family of cuts: a separator with a name and settings of its own. Give the
 families to [`BranchCutPriceConfig`](@ref) as `cut_families`.
@@ -12,13 +12,13 @@ Inputs:
 - `name`: a `Symbol`, different for each family of a configuration.
 - `separator`: function, or any callable object, called as
   `separator(values, node)`. It returns a vector of [`SeparatedCut`](@ref).
-- `validity`: where the cuts are valid. `:global` is the whole problem. It has
-  no default, since cuts that are valid in a part of the tree only would remove
-  solutions.
 - `level`: a positive integer, or a function of the [`NodeInfo`](@ref) that
   returns one, or `nothing` to leave the family out at this node. The families of
   level 1 are separated first.
 - `max_rounds`: maximum number of calls to the separator per node.
+
+The cuts must be valid for the whole problem, and not only below the node they are
+separated at.
 
 An invalid setting throws an `ArgumentError`.
 """
@@ -28,14 +28,8 @@ struct CutFamily{F,L}
     level::L
     max_rounds::Int
     function CutFamily(
-        name::Symbol, separator; validity::Symbol, level = 1, max_rounds::Int = typemax(Int)
+        name::Symbol, separator; level = 1, max_rounds::Int = typemax(Int)
     )
-        if validity == :subtree
-            throw(ArgumentError("Cut family $name: validity = :subtree is not supported yet."))
-        end
-        if validity != :global
-            throw(ArgumentError("Cut family $name: validity must be :global, got :$validity."))
-        end
         if !_check_level(name, level)
             _throw_invalid_level(name, level)
         end
@@ -82,7 +76,7 @@ function _cut_families(separator, cut_families)
     if !isempty(cut_families)
         throw(ArgumentError("Pass either separator or cut_families, not both."))
     end
-    return (CutFamily(:separator, separator; validity = :global),)
+    return (CutFamily(:separator, separator),)
 end
 
 # The levels with a family that has calls left, in increasing order.

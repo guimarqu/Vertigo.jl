@@ -84,8 +84,8 @@ flowchart([ # hide
 
 The separators can be split into levels, from the quick ones to the expensive
 ones: a round that hardly helps moves to the next level, and the loop stops after
-the last one, or after `max_cut_rounds` rounds. The levels, the validity of the
-cuts and how to write a separator are on [Cut separation](@ref).
+the last one, or after `max_cut_rounds` rounds. The levels and how to
+write a separator are on [Cut separation](@ref).
 
 **Hands on**: the column generation result of the last round: its status,
 bound and master solution. The node's bound is never weaker than its
