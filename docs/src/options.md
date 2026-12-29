@@ -71,6 +71,7 @@ ColGenConfig
 |:---|:---|
 | `colgen`, `cg_log_level` | [the column generation of each node](algorithms/branch_cut_price.md#Evaluate-the-node) |
 | `strategy`, `node_limit`, `time_limit` | [Select a node](@ref) |
+| `max_relaxed_branching_rows` | [Evaluate the node](@ref) |
 | `tol` | [Close or keep the node](@ref) |
 | `separator`, `max_cut_rounds`, `min_gap_improvement` | [Cut separation](@ref) |
 | `branching_strategy` | [Branching](@ref) |

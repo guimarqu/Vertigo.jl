@@ -10,38 +10,17 @@ node and returns CUTOFF, FEASIBLE, or BRANCH.
 """
 struct BPEvaluator <: TreeSearch.AbstractNodeEvaluator end
 
+# Tell the column generation which branching rows the master has.
 function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
-    bcs = bp_branching_constraints(space.ws)
-    empty!(bcs)
-    for (cut_id, ci) in space.cut_helper.active_cuts
-        ov = space.branching_cut_info[cut_id]
-        push!(bcs, ColGen.ActiveBranchingConstraint(ci, ov))
-    end
-    _update_column_branching_coefficients!(space)
-    return
-end
-
-# A branching constraint is re-created, when its node is entered, with the
-# columns that existed when it was created. The columns generated since, in
-# other nodes, get their coefficient here: the pricing assumes it, and without
-# it a column that breaks the constraint is allowed, so the pricing finds it
-# again and it is refused as a duplicate.
-function _update_column_branching_coefficients!(space::BranchCutPriceWorkspace)
-    ws = space.ws
-    decomp = bp_decomp(ws)
-    model = bp_master_model(ws)
-    for bc in bp_branching_constraints(ws)
-        for (col_var, rec) in columns(bp_pool(ws))
-            coeff = compute_branching_column_coefficient(
-                decomp, bc.orig_var, column_sp_id(rec), rec.solution
-            )
-            if !iszero(coeff)
-                with_typed_ci(bc.constraint_index) do ci
-                    MOI.modify(
-                        model, ci, MOI.ScalarCoefficientChange(col_var, coeff)
-                    )
-                end
-            end
+    helper = space.cut_helper
+    for (constraints, rows) in (
+        (bp_branching_constraints(space.ws), helper.active_cuts),
+        (bp_relaxed_branching_constraints(space.ws), helper.relaxed_cuts)
+    )
+        empty!(constraints)
+        for (cut_id, row) in rows
+            orig_var = space.branching_cut_info[cut_id]
+            push!(constraints, ColGen.ActiveBranchingConstraint(row, orig_var))
         end
     end
     return

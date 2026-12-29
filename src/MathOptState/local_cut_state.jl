@@ -64,13 +64,17 @@ LocalCutChangeDiff() = LocalCutChangeDiff(
 """
     LocalCutTrackerHelper
 
-Maintains a mapping from cut IDs to their active constraint indices.
+Maintains a mapping from cut IDs to the constraint indices of the rows in the
+model.
 
 # Fields
-- `active_cuts::Dict{Int,TaggedCI}`: Maps cut ID to its constraint index.
+- `active_cuts::Dict{Int,TaggedCI}`: Rows of the cuts of the current node.
+- `relaxed_cuts::OrderedDict{Int,TaggedCI}`: Rows kept without their bound, those
+  relaxed for the longest time first.
 """
-mutable struct LocalCutTrackerHelper
+struct LocalCutTrackerHelper
     active_cuts::Dict{Int,TaggedCI}
+    relaxed_cuts::OrderedDict{Int,TaggedCI}
 end
 
 """
@@ -78,7 +82,18 @@ end
 
 Create a helper with no active cuts.
 """
-LocalCutTrackerHelper() = LocalCutTrackerHelper(Dict{Int,TaggedCI}())
+LocalCutTrackerHelper() = LocalCutTrackerHelper(
+    Dict{Int,TaggedCI}(), OrderedDict{Int,TaggedCI}()
+)
+
+"""
+    has_row(helper::LocalCutTrackerHelper, cut_id) -> Bool
+
+Whether the model has a row for the cut, with or without its bound.
+"""
+function has_row(helper::LocalCutTrackerHelper, cut_id)
+    return haskey(helper.active_cuts, cut_id) || haskey(helper.relaxed_cuts, cut_id)
+end
 
 """
     LocalCutTracker <: AbstractMathOptStateTracker
@@ -111,32 +126,58 @@ end
 """
     apply_change!(backend, change::AddLocalCutChange, helper::LocalCutTrackerHelper)
 
-Add the cut to the backend and register its constraint index in the helper.
+Give its bound back to the row of the cut, or add the row if the backend does not
+have it.
 """
 function apply_change!(
     backend, change::AddLocalCutChange, helper::LocalCutTrackerHelper
 )
     cut = change.cut
-    f = MOI.ScalarAffineFunction(cut.terms, 0.0)
-    ci = MOI.add_constraint(backend, f, cut.set)
-    helper.active_cuts[cut.id] = TaggedCI(ci)
+    if haskey(helper.relaxed_cuts, cut.id)
+        row = pop!(helper.relaxed_cuts, cut.id)
+        with_typed_ci(ci -> MOI.set(backend, MOI.ConstraintSet(), ci, cut.set), row)
+    else
+        f = MOI.ScalarAffineFunction(cut.terms, 0.0)
+        row = TaggedCI(MOI.add_constraint(backend, f, cut.set))
+    end
+    helper.active_cuts[cut.id] = row
     return
 end
 
 """
     apply_change!(backend, change::RemoveLocalCutChange, helper::LocalCutTrackerHelper)
 
-Delete the cut from the backend and unregister it from the helper.
+Relax the row of the cut: it stays in the backend and constrains nothing.
 """
 function apply_change!(
     backend, change::RemoveLocalCutChange, helper::LocalCutTrackerHelper
 )
     cut = change.cut
-    tagged = helper.active_cuts[cut.id]
-    with_typed_ci(tagged) do ci
-        MOI.delete(backend, ci)
+    row = pop!(helper.active_cuts, cut.id)
+    with_typed_ci(row) do ci
+        MOI.set(backend, MOI.ConstraintSet(), ci, _relaxed_set(cut.set))
     end
-    delete!(helper.active_cuts, cut.id)
+    helper.relaxed_cuts[cut.id] = row
+    return
+end
+
+_relaxed_set(::MOI.LessThan) = MOI.LessThan(Inf)
+_relaxed_set(::MOI.GreaterThan) = MOI.GreaterThan(-Inf)
+
+"""
+    delete_oldest_relaxed_rows!(backend, helper::LocalCutTrackerHelper, max_rows)
+
+If there are more than `max_rows` relaxed rows, delete those relaxed for the
+longest time. Half of `max_rows` stay, so that rows are not deleted at each node.
+"""
+function delete_oldest_relaxed_rows!(backend, helper::LocalCutTrackerHelper, max_rows)
+    nb_relaxed = length(helper.relaxed_cuts)
+    if nb_relaxed > max_rows
+        for cut_id in collect(keys(helper.relaxed_cuts))[1:nb_relaxed-max_rows÷2]
+            row = pop!(helper.relaxed_cuts, cut_id)
+            with_typed_ci(ci -> MOI.delete(backend, ci), row)
+        end
+    end
     return
 end
 

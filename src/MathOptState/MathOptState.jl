@@ -4,6 +4,7 @@
 
 module MathOptState
 
+using DataStructures: OrderedDict
 using MathOptInterface
 
 const MOI = MathOptInterface
