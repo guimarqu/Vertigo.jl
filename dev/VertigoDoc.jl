@@ -7,6 +7,7 @@ using JuMP
 
 include(joinpath("models", "gap_model.jl"))
 include(joinpath("models", "opening_costs.jl"))
+include(joinpath("models", "small_cover.jl"))
 
 const DATA = joinpath(@__DIR__, "data")
 
