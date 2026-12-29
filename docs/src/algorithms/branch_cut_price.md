@@ -78,14 +78,14 @@ flowchart([ # hide
     node("out", "Node bound z_DB", 300, 290; kind = "end"), # hide
 ], [ # hide
     edge("cg", "sep"), edge("sep", "t"), edge("t", "out", "otherwise"), # hide
-    edge("t", "cg", "cuts added & LP moved"; back = true, bend = -260), # hide
+    edge("t", "cg", "one more round"; back = true, bend = -260), # hide
 ], height = 350) # hide
 ```
 
-The loop goes on while all of these hold: a round added cuts, fewer than
-`max_cut_rounds` rounds ran, column generation ended `optimal`, and the master
-LP value moved by at least `min_gap_improvement` (relative). The cuts, their
-validity and how to write a separator are on [Cut separation](@ref).
+The separators can be split into levels, from the quick ones to the expensive
+ones: a round that hardly helps moves to the next level, and the loop stops after
+the last one, or after `max_cut_rounds` rounds. The levels and how to
+write a separator are on [Cut separation](@ref).
 
 **Hands on**: the column generation result of the last round: its status,
 bound and master solution. The node's bound is never weaker than its
@@ -200,7 +200,7 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 | Setting | Step |
 |:---|:---|
 | `strategy`, `node_limit`, `time_limit` | [Select a node](@ref) |
-| `colgen`, `max_relaxed_branching_rows`, `separator`, `max_cut_rounds`, `min_gap_improvement` | [Evaluate the node](@ref) |
+| `colgen`, `max_relaxed_branching_rows`, `separator`, `cut_families`, `max_cut_rounds`, `min_cuts`, `min_gap_improvement` | [Evaluate the node](@ref) |
 | `tol` | [Close or keep the node](@ref) |
 | `primal_heuristic`, `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `rmp_node_limit`, `initial_solution` | [Primal heuristics at the node](@ref) |
 | `branching_strategy` | [Branch](@ref) |

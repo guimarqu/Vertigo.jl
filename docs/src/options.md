@@ -73,7 +73,7 @@ ColGenConfig
 | `strategy`, `node_limit`, `time_limit` | [Select a node](@ref) |
 | `max_relaxed_branching_rows` | [Evaluate the node](@ref) |
 | `tol` | [Close or keep the node](@ref) |
-| `separator`, `max_cut_rounds`, `min_gap_improvement` | [Cut separation](@ref) |
+| `separator`, `cut_families`, `max_cut_rounds`, `min_cuts`, `min_gap_improvement` | [Cut separation](@ref) |
 | `branching_strategy` | [Branching](@ref) |
 | `initial_solution`, `primal_heuristic`, `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `rmp_node_limit` | [Primal heuristics](@ref) |
 | `log_level`, `dot_file` | [The search log](@ref), [the tree file](algorithms/branch_cut_price.md#Example:-the-search-tree) |
@@ -86,9 +86,11 @@ whole search, and a column generation run stops at whichever comes first.
 BranchCutPriceConfig
 ```
 
-A separator and a primal heuristic receive the node; a separator returns cuts:
+A cut family gives a separator its settings. A separator and a primal heuristic
+receive the node; a separator returns cuts:
 
 ```@docs
+CutFamily
 NodeInfo
 SeparatedCut
 ```

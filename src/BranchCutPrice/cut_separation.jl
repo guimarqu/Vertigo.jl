@@ -46,18 +46,8 @@ it in the CG context.
 """
 function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     ws = space.ws
-    decomp = bp_decomp(ws)
-    # Dropping the term of an unknown variable would make the cut invalid.
-    for (orig_var, coefficient) in cut.coefficients
-        if !iszero(coefficient) && isnothing(mapped_subproblem_var(decomp, orig_var)) &&
-                isnothing(mapped_pure_master_var(decomp, orig_var))
-            throw(ArgumentError(
-                "A cut contains $orig_var, which is not a variable of the decomposition."
-            ))
-        end
-    end
     saf = _build_cut_saf(
-        decomp, bp_pool(ws), space.backend, cut
+        bp_decomp(ws), bp_pool(ws), space.backend, cut
     )
     ci = MOI.add_constraint(space.backend, saf, cut.set)
     tagged = TaggedCI(ci)
@@ -83,28 +73,97 @@ function _original_values(
     return x
 end
 
-"""
-    _separate_and_add_cuts!(space, cg_output, node_info) -> Int
+# Dropping the term of an unknown variable would make the cut invalid.
+function _check_cut_variables(decomp, cut)
+    for (orig_var, coefficient) in cut.coefficients
+        if !iszero(coefficient) && isnothing(mapped_subproblem_var(decomp, orig_var)) &&
+                isnothing(mapped_pure_master_var(decomp, orig_var))
+            throw(ArgumentError(
+                "A cut contains $orig_var, which is not a variable of the decomposition."
+            ))
+        end
+    end
+    return
+end
 
-Project the master LP solution to original space, separate cuts,
-and add them to the master. Returns the number of cuts added.
+const CUT_VIOLATION_TOL = 1e-6
+
+# Distance from the point to the cut, which does not depend on the scale of the
+# cut. Without coefficients there is no norm to divide by: `0 >= 1` is violated
+# by 1.
+function _cut_violation(cut::SeparatedCut, original_values)
+    activity = 0.0
+    squared_norm = 0.0
+    for (orig_var, coefficient) in cut.coefficients
+        activity += coefficient * get(original_values, orig_var, 0.0)
+        squared_norm += coefficient^2
+    end
+    violation = MOI.Utilities.distance_to_set(activity, cut.set)
+    return iszero(squared_norm) ? violation : violation / sqrt(squared_norm)
+end
+
+# TODO: compare with the cuts of the master. Until then, a cut returned again is
+# only discarded because the master solution satisfies it.
+_is_in_master(_space, _cut) = false
+
 """
-function _separate_and_add_cuts!(
-    space::BranchCutPriceWorkspace, cg_output::ColGen.ColGenOutput, node_info
-)::Int
-    isnothing(space.separator) && return 0
-    space.cutcolgen_ctx.max_rounds == 0 && return 0
-    _has_no_more_columns(cg_output.status) || return 0
-    isnothing(cg_output.master_lp_primal_sol) && return 0
+    _separate_and_add_cuts!(space, families, node_info) -> Int
+
+Solve the master LP, call the separators of `families` on its solution in the
+original space, and add the violated cuts to the master. Returns the number of
+cuts added.
+"""
+function _separate_and_add_cuts!(space::BranchCutPriceWorkspace, families, node_info)::Int
     # Column generation can stop right after adding columns to the master. The
     # last solution then has no value for them, and reading it throws a
     # BoundsError. HiGHS still reports OPTIMAL, so always solve again.
     ColGen.solve_master_lp!(space.backend)
     x = _original_values(space, get_primal_solution(space.backend))
-    cuts = space.separator(x, node_info)
-    for cut in cuts
-        _add_robust_cut!(space, cut)
+    nb_cuts = 0
+    for family in families, cut in family.separator(x, node_info)
+        _check_cut_variables(bp_decomp(space.ws), cut)
+        if _cut_violation(cut, x) > CUT_VIOLATION_TOL && !_is_in_master(space, cut)
+            _add_robust_cut!(space, cut)
+            nb_cuts += 1
+        end
     end
-    space.total_cuts_separated += length(cuts)
-    return length(cuts)
+    space.total_cuts_separated += nb_cuts
+    return nb_cuts
+end
+
+_can_separate(cg_output) =
+    _has_no_more_columns(cg_output.status) && !isnothing(cg_output.master_lp_primal_sol)
+
+"""
+    _run_cut_rounds!(space, cg_output, node_info) -> ColGenOutput
+
+Alternate cut separation and column generation at a node, from the output of its
+first column generation, and return the output of the last one. A round calls the
+families of one level, and runs column generation if they found violated cuts.
+"""
+function _run_cut_rounds!(space::BranchCutPriceWorkspace, cg_output, node_info)
+    ctx = space.cutcolgen_ctx
+    if ctx.max_rounds == 0
+        return cg_output
+    end
+    families = space.cut_families
+    family_levels = [_level_at_node(family, node_info) for family in families]
+    calls_left = [family.max_rounds for family in families]
+    level = _first_level(_available_levels(family_levels, calls_left))
+    nb_rounds = 0
+    while !isnothing(level) && nb_rounds < ctx.max_rounds && _can_separate(cg_output)
+        called = findall(i -> family_levels[i] == level && calls_left[i] > 0, eachindex(calls_left))
+        nb_cuts = _separate_and_add_cuts!(space, families[called], node_info)
+        calls_left[called] .-= 1
+        nb_rounds += 1
+
+        is_useful = false
+        if nb_cuts > 0
+            previous_lp = _master_lp_obj(cg_output)
+            cg_output = _run_node_column_generation!(space)
+            is_useful = _is_useful_round(ctx, nb_cuts, previous_lp, _master_lp_obj(cg_output))
+        end
+        level = _next_level(level, _available_levels(family_levels, calls_left), is_useful)
+    end
+    return cg_output
 end
