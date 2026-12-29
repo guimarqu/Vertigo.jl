@@ -31,6 +31,10 @@ The parameters set on `master_model(decomp)` and `sp_models(decomp)` are kept,
 except the raw parameters, which depend on the solver: pass them with
 `sub_optimizer`.
 
+After `optimize!`, `optimizer.output` holds what JuMP does not read. For
+branch-cut-and-price, it is a [`BPOutput`](@ref), with the master LP value of the root
+and the statistics of the cut families.
+
 An optimizer solves the model as it was when decomposed, and a
 branch-cut-and-price runs once. To solve again, or after a change of the model,
 decompose again: `optimize!` throws an `ArgumentError` otherwise.

@@ -141,10 +141,11 @@ and `value` for the incumbent, `objective_bound` for the best dual bound,
 | `OTHER_LIMIT` | `raw_status` is `WEAK_DUAL_BOUND`: nodes were left that nothing more can be done for, but that their dual bound does not close; check the bound that your pricing function returns |
 | `OTHER_LIMIT` | `raw_status` is `SEARCH_INCOMPLETE`: a beam search dropped nodes that could hold a better solution |
 
-Without JuMP, `run_branch_and_price` returns a `BPOutput`, which also holds the
-master LP value at the root after the cut rounds, and the
-[statistics of the cut families](@ref "Statistics of the families"). Its status values are not
-exported: write `Vertigo.OPTIMAL`.
+The `output` field of the `Vertigo.Optimizer` holds the rest, in a
+[`Vertigo.BPOutput`](@ref): the master LP value at the root after the cut rounds, and the
+[statistics of the cut families](@ref "Statistics of the families"). Without JuMP,
+`run_branch_and_price` returns the same object. Its status values are not exported: write
+`Vertigo.OPTIMAL`.
 
 ## Example: the search tree
 
