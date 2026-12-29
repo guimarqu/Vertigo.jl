@@ -201,19 +201,19 @@ end
 
 function _record_branching_labels!(ctx::BPDotLoggerContext, children)
     for child in children
-        _, cut_diff = child.local_forward_diff
-        isempty(cut_diff.add_cuts) && continue
-        cut = cut_diff.add_cuts[1].cut
+        _, row_diff = child.local_forward_diff
+        isempty(row_diff.add_rows) && continue
+        row = row_diff.add_rows[1].row
         orig_var = get(
-            ctx.space.branching_cut_info, cut.id, nothing
+            ctx.space.branching_variables, row.id, nothing
         )
         isnothing(orig_var) && continue
-        if cut.set isa MOI.LessThan
-            rhs = cut.set.upper
+        if row.set isa MOI.LessThan
+            rhs = row.set.upper
             ctx.branching_labels[child.id] =
                 "$(orig_var) <= $(Int(rhs))"
-        elseif cut.set isa MOI.GreaterThan
-            rhs = cut.set.lower
+        elseif row.set isa MOI.GreaterThan
+            rhs = row.set.lower
             ctx.branching_labels[child.id] =
                 "$(orig_var) >= $(Int(rhs))"
         end

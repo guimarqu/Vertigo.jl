@@ -206,7 +206,7 @@ function new_state end
 include("var_bounds_state.jl")
 include("fixed_var_state.jl")
 include("integrality_state.jl")
-include("local_cut_state.jl")
+include("local_row_state.jl")
 include("cut_pool_state.jl")
 include("column_state.jl")
 
@@ -226,8 +226,8 @@ export FixVarChange, UnfixVarChange, FixVarChangeDiff, FixVarChangeTracker
 export IntegralityStateTracker, IntegralityChange, IntegralityChangeDiff
 export IntegralityChangeType, relax_integrality, restrict_integrality
 export relax_zero_one, restrict_zero_one, relax_integrality!
-export LocalCut, AddLocalCutChange, RemoveLocalCutChange
-export LocalCutChangeDiff, LocalCutTracker, LocalCutTrackerHelper, next_id!
+export LocalRow, AddLocalRowChange, RemoveLocalRowChange
+export LocalRowChangeDiff, LocalRowTracker, LocalRowTrackerHelper, next_id!
 export LinearConstraintSet
 export ColumnData, AddColumnChange, RemoveColumnChange
 export ColumnChangeDiff, ColumnTracker, ColumnTrackerHelper

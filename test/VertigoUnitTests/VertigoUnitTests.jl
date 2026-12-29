@@ -231,7 +231,7 @@ include("treesearch/test_tree_search_logger.jl")
 
 # MathOptState
 include("mathoptstate/test_helpers.jl")
-include("mathoptstate/test_local_cut_tracker.jl")
+include("mathoptstate/test_local_row_tracker.jl")
 include("mathoptstate/test_column_tracker.jl")
 include("mathoptstate/test_cut_pool_tracker.jl")
 
@@ -272,7 +272,7 @@ function run()
     test_treesearch_search_loop()
     test_treesearch_strategies()
     test_tree_search_logger()
-    test_local_cut_tracker()
+    test_local_row_tracker()
     test_column_tracker()
     test_cut_pool_tracker()
     test_max_cg_iterations()

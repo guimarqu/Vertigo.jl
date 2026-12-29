@@ -72,7 +72,7 @@ moi_pricing_sp(sp::PricingSubproblem) = sp.moi_model
     ActiveBranchingConstraint
 
 A branching constraint currently active in the master LP. Maps a MOI constraint
-(added via `LocalCutTracker`) to the original variable it branches on.
+(added via `LocalRowTracker`) to the original variable it branches on.
 """
 struct ActiveBranchingConstraint{X}
     constraint_index::TaggedCI
