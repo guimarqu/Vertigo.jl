@@ -108,6 +108,39 @@ evaluator runs the [cut-and-column loop](../algorithms/cut_separation.md),
 then the [heuristics](../algorithms/primal_heuristics.md), and branches with
 the [branching strategy](../algorithms/branching.md).
 
+#### Columns in the branching rows
+
+The pricing assumes that each branching constraint of the node has the
+coefficient of every column in the pool. Columns are generated while a
+constraint is in the master and while it is not, so its row is completed when a
+node is entered:
+
+- **In the master**, the row gets the coefficient of each new column when the
+  column is inserted.
+- **When the row leaves the master**, it is deleted, and new columns no longer
+  get a coefficient in it.
+- **When it comes back**, it is re-created from the terms saved when the
+  constraint was created. Every column generated since the *creation* is looked
+  at, not only those generated since the row left.
+
+The model state part keeps, for each row in the master, the number of columns it
+covers: the row has the coefficients of at least the first ``n`` columns of the
+pool, in their order of arrival. Entering a node looks at the columns after the
+first ``n``, then sets ``n`` to the size of the pool. For one constraint:
+
+| Moment | Pool | ``n`` | Columns looked at |
+|:---|---:|---:|:---|
+| the constraint is created, when a node is branched | 100 | – | – |
+| its node is entered | 100 | 100 | none |
+| column generation adds 20 columns | 120 | 100 | – |
+| a child is entered, the row stays | 120 | 120 | 101 to 120, already set |
+| the row leaves, 30 columns are generated elsewhere | 150 | – | – |
+| the row comes back | 150 | 150 | 101 to 150 |
+
+**Invariant:** ``n`` is never too high. Inserting a column does not change it, so
+some coefficients are set twice, which is harmless. If ``n`` were too high, a
+coefficient would be missing without any error.
+
 ### The MOI optimizer
 
 `Vertigo.Optimizer` owns the workspace of a branch-cut-and-price or of a column
