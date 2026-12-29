@@ -204,6 +204,23 @@ added and column generation runs again. The round is *useful* when it added at l
 - no family has calls left
 - column generation did not end with an optimal master solution
 
+## Statistics of the families
+
+Whether a family is worth its time is a question for a benchmark. `run_branch_and_price`
+returns a `BPOutput`, whose `cut_statistics` holds the [`Vertigo.CutStatistics`](@ref)
+of each family, by name: its calls, its cuts, its time, and how much the bound moved at
+the root when it added cuts.
+
+Two readings to avoid:
+
+- The bound gain depends on the order of the families: the first level takes the easy
+  gain. To compare families, run all of them, then all but one, for each one
+- Families that add cuts in the same round are each given the whole gain of the round.
+  Give a family its own level to measure it alone
+
+Many `discarded_cuts` mean that a separator often returns cuts that the solution
+already satisfies: its own tolerance may be looser, or it has a mistake.
+
 ## Example: machines that must hold every task
 
 Five machines must be opened, at a cost, before they take tasks; each task

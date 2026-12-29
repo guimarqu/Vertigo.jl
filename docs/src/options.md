@@ -92,4 +92,5 @@ receive the node; a separator returns cuts:
 CutFamily
 NodeInfo
 SeparatedCut
+CutStatistics
 ```

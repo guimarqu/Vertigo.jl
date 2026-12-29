@@ -50,6 +50,9 @@ Result of a branch-and-price run.
 - `nodes_explored::Int`: Total number of nodes evaluated.
 - `root_lp_value::Union{Float64,Nothing}`: Master LP objective at the
   root node, or `nothing` if the root LP was infeasible or never solved.
+- `cut_statistics::OrderedDict{Symbol,CutStatistics}`: The
+  [`CutStatistics`](@ref) of each cut family, by name. The family of a
+  `separator` given alone is named `:separator`.
 """
 struct BPOutput
     status::BPStatus
@@ -57,6 +60,7 @@ struct BPOutput
     best_dual_bound::Float64
     nodes_explored::Int
     root_lp_value::Union{Float64,Nothing}
+    cut_statistics::OrderedDict{Symbol,CutStatistics}
 end
 
 # ── Interface of an algorithm output, see `ColGenOutput` ─────────────────────
