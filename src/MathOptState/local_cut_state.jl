@@ -73,12 +73,12 @@ Maintains a mapping from cut IDs to their active constraint indices.
 
 # Fields
 - `active_cuts::Dict{Int,TaggedCI}`: Maps cut ID to its constraint index.
-- `pool_size_when_complete::Dict{Int,Int}`: Maps the ID of an active cut to the
-  size of the column pool when its row last had all its columns.
+- `nb_columns_covered::Dict{Int,Int}`: Maps the ID of an active cut to the number
+  of columns its row covers, see the function `nb_columns_covered`.
 """
 mutable struct LocalCutTrackerHelper
     active_cuts::Dict{Int,TaggedCI}
-    pool_size_when_complete::Dict{Int,Int}
+    nb_columns_covered::Dict{Int,Int}
 end
 
 """
@@ -97,23 +97,24 @@ Read-only: the tracker updates it when rows are added or removed.
 active_rows(helper::LocalCutTrackerHelper) = helper.active_cuts
 
 """
-    pool_size_when_complete(helper::LocalCutTrackerHelper, row_id) -> Int
+    nb_columns_covered(helper::LocalCutTrackerHelper, row_id) -> Int
 
-Return the size of the column pool when the row last had all its columns. Only
-the columns added to the pool since then can be missing from the row.
+Return a number `n` such that the row has the coefficients of at least the first
+`n` columns of the pool. Only the columns after them can be missing from the row.
 """
-function pool_size_when_complete(helper::LocalCutTrackerHelper, row_id)
-    return helper.pool_size_when_complete[row_id]
+function nb_columns_covered(helper::LocalCutTrackerHelper, row_id)
+    return helper.nb_columns_covered[row_id]
 end
 
 """
-    mark_row_complete!(helper::LocalCutTrackerHelper, row_id, pool_size)
+    set_nb_columns_covered!(helper::LocalCutTrackerHelper, row_id, nb_columns)
 
-Record that the row has all the columns of a pool of size `pool_size`. This is
-forgotten when the row leaves the model: it comes back with its original terms.
+Record that the row has the coefficients of the first `nb_columns` columns of the
+pool. This is forgotten when the row leaves the model: it comes back with its
+original terms.
 """
-function mark_row_complete!(helper::LocalCutTrackerHelper, row_id, pool_size)
-    helper.pool_size_when_complete[row_id] = pool_size
+function set_nb_columns_covered!(helper::LocalCutTrackerHelper, row_id, nb_columns)
+    helper.nb_columns_covered[row_id] = nb_columns
     return
 end
 
@@ -157,7 +158,7 @@ function apply_change!(
     f = MOI.ScalarAffineFunction(cut.terms, 0.0)
     ci = MOI.add_constraint(backend, f, cut.set)
     helper.active_cuts[cut.id] = TaggedCI(ci)
-    mark_row_complete!(helper, cut.id, cut.pool_size)
+    set_nb_columns_covered!(helper, cut.id, cut.pool_size)
     return
 end
 
@@ -175,7 +176,7 @@ function apply_change!(
         MOI.delete(backend, ci)
     end
     delete!(helper.active_cuts, cut.id)
-    delete!(helper.pool_size_when_complete, cut.id)
+    delete!(helper.nb_columns_covered, cut.id)
     return
 end
 

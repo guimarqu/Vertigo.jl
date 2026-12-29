@@ -2,7 +2,7 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.MathOptState: mark_row_complete!, pool_size_when_complete
+using Vertigo.MathOptState: nb_columns_covered, set_nb_columns_covered!
 
 # ────────────────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -326,10 +326,10 @@ function test_local_cut_tracker_deeper_tree()
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────
-# Test 4 — columns held by a row
+# Test 4 — columns covered by a row
 # ────────────────────────────────────────────────────────────────────────────────────────
 
-function test_local_cut_tracker_pool_size_when_complete()
+function test_local_cut_tracker_nb_columns_covered()
     @testset "[local_cut_tracker] a row that comes back only has its original columns" begin
         backend, (x, y, _) = _build_simple_backend()
         helper = transform_model!(LocalCutTracker(), backend)
@@ -337,14 +337,14 @@ function test_local_cut_tracker_pool_size_when_complete()
         row = LocalCut(1, terms, MOI.GreaterThan(1.0), 2)
 
         apply_change!(backend, AddLocalCutChange(row), helper)
-        @test pool_size_when_complete(helper, 1) == 2
+        @test nb_columns_covered(helper, 1) == 2
 
-        mark_row_complete!(helper, 1, 5)
-        @test pool_size_when_complete(helper, 1) == 5
+        set_nb_columns_covered!(helper, 1, 5)
+        @test nb_columns_covered(helper, 1) == 5
 
         apply_change!(backend, RemoveLocalCutChange(row), helper)
         apply_change!(backend, AddLocalCutChange(row), helper)
-        @test pool_size_when_complete(helper, 1) == 2
+        @test nb_columns_covered(helper, 1) == 2
     end
 end
 
@@ -356,5 +356,5 @@ function test_local_cut_tracker()
     test_local_cut_tracker_simple_tree()
     test_local_cut_tracker_permutations_4()
     test_local_cut_tracker_deeper_tree()
-    test_local_cut_tracker_pool_size_when_complete()
+    test_local_cut_tracker_nb_columns_covered()
 end

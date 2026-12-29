@@ -19,9 +19,9 @@ function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
         ov = space.branching_cut_info[row_id]
         push!(bcs, ColGen.ActiveBranchingConstraint(ci, ov))
         _add_missing_column_coefficients!(
-            space, ci, ov, MathOptState.pool_size_when_complete(helper, row_id)
+            space, ci, ov, MathOptState.nb_columns_covered(helper, row_id)
         )
-        MathOptState.mark_row_complete!(helper, row_id, pool_size)
+        MathOptState.set_nb_columns_covered!(helper, row_id, pool_size)
     end
     return
 end
@@ -31,11 +31,11 @@ end
 # breaks the constraint is allowed, so the pricing finds it again and it is
 # refused as a duplicate.
 function _add_missing_column_coefficients!(
-    space::BranchCutPriceWorkspace, row, orig_var, pool_size_when_complete
+    space::BranchCutPriceWorkspace, row, orig_var, nb_columns_covered
 )
     decomp = bp_decomp(space.ws)
     model = bp_master_model(space.ws)
-    for (col_var, rec) in columns_after(bp_pool(space.ws), pool_size_when_complete)
+    for (col_var, rec) in columns_after(bp_pool(space.ws), nb_columns_covered)
         coeff = compute_branching_column_coefficient(
             decomp, orig_var, column_sp_id(rec), rec.solution
         )

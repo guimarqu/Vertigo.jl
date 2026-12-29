@@ -2,6 +2,51 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
+# Coefficients of the branching rows in the master that differ from the use of the
+# branched variable in a column, for each column of the pool.
+function wrong_branching_coefficients(space)
+    decomp = Vertigo.Branching.bp_decomp(space.ws)
+    pool = Vertigo.Branching.bp_pool(space.ws)
+    wrong = Tuple{Int,MOI.VariableIndex}[]
+    for (row_id, row) in Vertigo.MathOptState.active_rows(space.cut_helper)
+        branched_var = space.branching_cut_info[row_id]
+        f = with_typed_ci(row) do ci
+            MOI.get(space.backend, MOI.ConstraintFunction(), ci)
+        end
+        coefficients = Dict(t.variable => t.coefficient for t in f.terms)
+        for (col_var, rec) in Vertigo.Reformulation.columns(pool)
+            sp_id = Vertigo.Reformulation.column_sp_id(rec)
+            expected = 0.0
+            for (sp_var, value) in nonzero_entries(rec.solution)
+                orig_var = Vertigo.Reformulation.mapped_original_var(decomp, sp_id, sp_var)
+                if orig_var == branched_var
+                    expected += value
+                end
+            end
+            if !isapprox(get(coefficients, col_var, 0.0), expected; atol = 1e-10)
+                push!(wrong, (row_id, col_var))
+            end
+        end
+    end
+    return wrong
+end
+
+# Evaluates the nodes as usual, and looks for wrong coefficients in the branching
+# rows when each node is entered and once it is evaluated.
+struct RowScanEvaluator <: Vertigo.TreeSearch.AbstractNodeEvaluator
+    wrong_at_entry::Vector{Tuple{Int,MOI.VariableIndex}}
+    wrong_after_evaluation::Vector{Tuple{Int,MOI.VariableIndex}}
+end
+
+RowScanEvaluator() = RowScanEvaluator([], [])
+
+function Vertigo.TreeSearch.evaluate!(evaluator::RowScanEvaluator, space, node)
+    append!(evaluator.wrong_at_entry, wrong_branching_coefficients(space))
+    status = Vertigo.TreeSearch.evaluate!(BPEvaluator(), space, node)
+    append!(evaluator.wrong_after_evaluation, wrong_branching_coefficients(space))
+    return status
+end
+
 function test_branch_and_price()
     @testset "[branch_and_price] branch after pricing adds a column on the last iteration (#73)" begin
         inst = fractional_root_gap_instance()
@@ -529,6 +574,28 @@ function test_branch_and_price()
 
         visit!(up, up)
         @test row_coefficients() == expected
+    end
+
+    # The instance of "fully explored tree reports OPTIMAL", of optimum 160.
+    @testset "[branch_and_price] a full scan of the pool finds no wrong branching coefficient" begin
+        inst = GAPInstance(
+            3, 6,
+            [10.0 12 13 14 15 17; 21 22 23 24 25 28; 31 32 33 34 35 36],
+            [6.0 6 6 6 6 6; 4 4 4 4 4 4; 2 2 2 2 2 2],
+            [10.0, 10.0, 10.0]
+        )
+        space = BranchCutPriceWorkspace(
+            build_gap_decomp(inst), BranchCutPriceConfig(rmp_heuristic = false)
+        )
+        evaluator = RowScanEvaluator()
+        output = Vertigo.TreeSearch.search(
+            DualBoundBestFirstStrategy(), space, evaluator
+        )
+        @test output.status == Vertigo.OPTIMAL
+        @test output.incumbent.obj_value ≈ 160.0 atol = 1e-6
+        # Without a coefficient to add, the next check would prove nothing.
+        @test !isempty(evaluator.wrong_at_entry)
+        @test isempty(evaluator.wrong_after_evaluation)
     end
 end
 
