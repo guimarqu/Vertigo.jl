@@ -11,12 +11,17 @@ A local cut to be added or removed from the optimization model during tree searc
 - `id::Int`: Unique identifier for the cut.
 - `terms::Vector{MOI.ScalarAffineTerm{Float64}}`: The affine terms of the cut.
 - `set::S`: The set defining the sense and RHS (e.g., `MOI.GreaterThan(rhs)`).
+- `pool_size::Int`: Size of the column pool when the terms were built: they only
+  cover these columns (default: 0).
 """
 struct LocalCut{S<:MOI.AbstractScalarSet}
     id::Int
     terms::Vector{MOI.ScalarAffineTerm{Float64}}
     set::S
+    pool_size::Int
 end
+
+LocalCut(id, terms, set) = LocalCut(id, terms, set, 0)
 
 """
     AddLocalCutChange <: AbstractAtomicChange
@@ -68,9 +73,12 @@ Maintains a mapping from cut IDs to their active constraint indices.
 
 # Fields
 - `active_cuts::Dict{Int,TaggedCI}`: Maps cut ID to its constraint index.
+- `pool_size_when_complete::Dict{Int,Int}`: Maps the ID of an active cut to the
+  size of the column pool when its row last had all its columns.
 """
 mutable struct LocalCutTrackerHelper
     active_cuts::Dict{Int,TaggedCI}
+    pool_size_when_complete::Dict{Int,Int}
 end
 
 """
@@ -78,7 +86,7 @@ end
 
 Create a helper with no active cuts.
 """
-LocalCutTrackerHelper() = LocalCutTrackerHelper(Dict{Int,TaggedCI}())
+LocalCutTrackerHelper() = LocalCutTrackerHelper(Dict{Int,TaggedCI}(), Dict{Int,Int}())
 
 """
     active_rows(helper::LocalCutTrackerHelper) -> Dict{Int,TaggedCI}
@@ -87,6 +95,27 @@ Return the constraint index of each local row currently in the model, by id.
 Read-only: the tracker updates it when rows are added or removed.
 """
 active_rows(helper::LocalCutTrackerHelper) = helper.active_cuts
+
+"""
+    pool_size_when_complete(helper::LocalCutTrackerHelper, row_id) -> Int
+
+Return the size of the column pool when the row last had all its columns. Only
+the columns added to the pool since then can be missing from the row.
+"""
+function pool_size_when_complete(helper::LocalCutTrackerHelper, row_id)
+    return helper.pool_size_when_complete[row_id]
+end
+
+"""
+    mark_row_complete!(helper::LocalCutTrackerHelper, row_id, pool_size)
+
+Record that the row has all the columns of a pool of size `pool_size`. This is
+forgotten when the row leaves the model: it comes back with its original terms.
+"""
+function mark_row_complete!(helper::LocalCutTrackerHelper, row_id, pool_size)
+    helper.pool_size_when_complete[row_id] = pool_size
+    return
+end
 
 """
     LocalCutTracker <: AbstractMathOptStateTracker
@@ -128,6 +157,7 @@ function apply_change!(
     f = MOI.ScalarAffineFunction(cut.terms, 0.0)
     ci = MOI.add_constraint(backend, f, cut.set)
     helper.active_cuts[cut.id] = TaggedCI(ci)
+    mark_row_complete!(helper, cut.id, cut.pool_size)
     return
 end
 
@@ -145,6 +175,7 @@ function apply_change!(
         MOI.delete(backend, ci)
     end
     delete!(helper.active_cuts, cut.id)
+    delete!(helper.pool_size_when_complete, cut.id)
     return
 end
 

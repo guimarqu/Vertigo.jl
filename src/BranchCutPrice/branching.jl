@@ -27,7 +27,7 @@ function create_branching_children(
     # Left child: ≤ floor(x_val)
     id_left = MathOptState.next_id!(cut_tracker)
     left_cut = MathOptState.LocalCut(
-        id_left, terms, MOI.LessThan(floor_val)
+        id_left, terms, MOI.LessThan(floor_val), nb_columns(pool)
     )
     left_fwd = (
         MathOptState.DomainChangeDiff(),
@@ -47,7 +47,7 @@ function create_branching_children(
     # Right child: ≥ ceil(x_val)
     id_right = MathOptState.next_id!(cut_tracker)
     right_cut = MathOptState.LocalCut(
-        id_right, terms, MOI.GreaterThan(ceil_val)
+        id_right, terms, MOI.GreaterThan(ceil_val), nb_columns(pool)
     )
     right_fwd = (
         MathOptState.DomainChangeDiff(),
