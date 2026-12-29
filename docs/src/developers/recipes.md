@@ -180,6 +180,7 @@ function (s::CapacitySeparator)(values, _node)
     ȳ = [get(values, s.y[k], 0.0) for k in machines]
     @objective(s.lp, Min, sum(ȳ[k] * s.ψ[k] for k in machines))
     optimize!(s.lp)
+    assert_is_solved_and_feasible(s.lp)
     cut = Dict(s.y[k] => value(s.ψ[k]) for k in machines)
     return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(1.0))]
 end

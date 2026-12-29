@@ -119,6 +119,7 @@ set_silent(separation)
 function most_violated(ȳ)
     @objective(separation, Min, sum(ȳ[k] * ψ[k] for k in machines))
     optimize!(separation)
+    assert_is_solved_and_feasible(separation)
     return objective_value(separation), value.(ψ)
 end
 nothing #hide

@@ -194,7 +194,16 @@ nothing # hide
 
 A separator can find many similar cuts in one call. Each one makes the master larger,
 and often one of them is enough. Take machines that hold two units each, and at most one
-unit of overtime, to cover three units of work:
+unit of overtime, to cover three units of work. With ``x_k = 1`` when machine ``k`` is
+open, and ``w`` the overtime:
+
+```math
+\begin{aligned}
+\min\ & 3 x_1 + 4 x_2 + 4.5 x_3 + 5 w \\
+\text{s.t.}\ & 2 (x_1 + x_2 + x_3) + w \ge 3 \\
+& x \text{ binary}, \quad 0 \le w \le 1
+\end{aligned}
+```
 
 ```@example
 using Markdown; Markdown.MD(Markdown.Code("julia", read(joinpath(@__DIR__, "..", "models", "small_cover.jl"), String))) # hide
@@ -316,6 +325,7 @@ function capacity_separator(y)
         ȳ = [get(values, y[k], 0.0) for k in machines]
         @objective(separation, Min, sum(ȳ[k] * ψ[k] for k in machines))
         optimize!(separation)
+        assert_is_solved_and_feasible(separation)
         cut = Dict(y[k] => value(ψ[k]) for k in machines)
         return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(1.0))]
     end
@@ -323,28 +333,8 @@ end
 nothing # hide
 ```
 
-A cheaper family for the same relation takes the most open machines as long as they are
-too small to hold all the tasks, and asks for one of the others:
-
-```@example cuts
-function cover_separator(y)
-    return function (values, _node)
-        ȳ = [get(values, y[k], 0.0) for k in machines]
-        held = 0
-        others = Int[]
-        for k in sortperm(ȳ; rev = true)
-            if held + opening_data.capacity[k] < total_weight
-                held += opening_data.capacity[k]
-            else
-                push!(others, k)
-            end
-        end
-        cut = Dict(y[k] => 1.0 for k in others)
-        return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(1.0))]
-    end
-end
-nothing # hide
-```
+A cheaper family for the same relation is the `cover_separator` of
+[With or without a state](@ref): it only sorts the machines.
 
 Now the comparison, at the root node alone (`node_limit = 1`): without cuts, with each
 family, and with both, the LP at level 2. Each run needs a fresh model and decomposition:
@@ -367,7 +357,8 @@ function root_bound(families)
     return (bound = round(objective_bound(model); digits = 1), calls = join(calls, ", "))
 end
 
-cover(y) = CutFamily(:cover, cover_separator(y))
+cover(y) = CutFamily(
+    :cover, cover_separator(y, opening_data.capacity, total_weight))
 capacity(y; level = 1) = CutFamily(:capacity, capacity_separator(y); level)
 
 runs = [

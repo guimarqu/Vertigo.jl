@@ -26,6 +26,17 @@ The cuts must be valid for the whole problem, and not only below the node they a
 separated at.
 
 An invalid setting throws an `ArgumentError`.
+
+# Examples
+
+```jldoctest
+julia> no_cut(values, node) = [];
+
+julia> family = CutFamily(:cover, no_cut; level = 2, max_cuts_per_round = 10);
+
+julia> (family.name, family.level, family.max_cuts_per_round)
+(:cover, 2, 10)
+```
 """
 struct CutFamily{F,L}
     name::Symbol
