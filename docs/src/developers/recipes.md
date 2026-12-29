@@ -180,9 +180,7 @@ function (s::CapacitySeparator)(values, _node)
     ȳ = [get(values, s.y[k], 0.0) for k in machines]
     @objective(s.lp, Min, sum(ȳ[k] * s.ψ[k] for k in machines))
     optimize!(s.lp)
-    if objective_value(s.lp) >= 1 - 1e-6
-        return SeparatedCut{VariableRef}[]
-    end
+    assert_is_solved_and_feasible(s.lp)
     cut = Dict(s.y[k] => value(s.ψ[k]) for k in machines)
     return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(1.0))]
 end
@@ -195,8 +193,7 @@ decomposition, _ = @dantzig_wolfe model begin
     knapsack[k] => subproblem(k)
 end
 separator = CapacitySeparator(model[:y], opening_data)
-config = BranchCutPriceConfig(separator = separator, max_cut_rounds = 20,
-    min_gap_improvement = 0.0, node_limit = 1, rmp_heuristic = false)
+config = BranchCutPriceConfig(separator = separator, node_limit = 1, rmp_heuristic = false)
 set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
 optimize!(model)
 @assert isapprox(objective_bound(model), 440.395; atol = 1e-3) # hide
@@ -208,7 +205,7 @@ optimize!(model)
     using Markdown; Markdown.MD(Markdown.Code("julia", read(joinpath(@__DIR__, "..", "models", "opening_costs.jl"), String))) # hide
     ```
 
-The root bound is the one the function separator gives, about 440.4; the
+The root bound, about 440.4, is the one of the same cuts separated by a function; the
 call count is indicative.
 
 ## A search strategy

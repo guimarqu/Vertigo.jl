@@ -93,5 +93,16 @@ receive the node; a separator returns cuts:
 CutFamily
 NodeInfo
 SeparatedCut
+```
+
+## The output of a search
+
+JuMP reads the solution, the bound and the status. The rest, such as the
+[statistics of the cut families](@ref "Statistics of the families"), is in the `output`
+field of the [`Vertigo.Optimizer`](@ref) that solved the model:
+
+```@docs
+BPOutput
+BPStatus
 CutStatistics
 ```
