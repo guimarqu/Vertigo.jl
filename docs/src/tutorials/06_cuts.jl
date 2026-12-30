@@ -232,9 +232,10 @@ for (name, statistics) in optimizer.output.cut_statistics
 end
 @assert all(s -> s.cuts > 0, values(optimizer.output.cut_statistics)) #hide
 
-# The LP brings most of the gain, and is called less often than alone: that is what
-# the cover cuts are for, not the bound. To know whether a family is worth its time on
-# your instances, solve them with and without it: see
+# The LP brings most of the gain, and is called less often than alone, as the
+# [comparison](@ref "Example: machines that must hold every task") of the two families
+# shows: that is what the cover cuts are for, not the bound. To know whether a family is
+# worth its time on your instances, solve them with and without it: see
 # [Statistics of the families](@ref).
 
 # The whole search, with both families:
