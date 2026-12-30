@@ -10,12 +10,15 @@ MathOptInterface = "b8f27783-ece8-5eb3-8dc8-9495eed66fee"
 Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 
 [weakdeps]
+CVRPSEP_jll = "708e8d2e-5bbf-55cc-b455-510884a304cf"
 HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
 
 [extensions]
+VertigoCVRPSEPExt = "CVRPSEP_jll"
 VertigoHiGHSExt = "HiGHS"
 
 [compat]
+CVRPSEP_jll = "0.1"
 DataStructures = "0.18, 0.19"
 HiGHS = "1.21.1"
 JuMP = "1.29.4"
@@ -25,10 +28,11 @@ ZipFile = "0.10"
 julia = "1.11"
 
 [extras]
+CVRPSEP_jll = "708e8d2e-5bbf-55cc-b455-510884a304cf"
 HiGHS = "87dc4568-4c63-4d18-b0c0-bb2238e4078b"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 ZipFile = "a5390f91-8eb1-5f08-bee0-b1d1ffed6cea"
 
 [targets]
-test = ["HiGHS", "Random", "Test", "ZipFile"]
+test = ["CVRPSEP_jll", "HiGHS", "Random", "Test", "ZipFile"]

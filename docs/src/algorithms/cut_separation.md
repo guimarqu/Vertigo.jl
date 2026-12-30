@@ -155,6 +155,60 @@ below. Two rules then apply:
   separator for each model: a cut on the variables of another one throws an
   `ArgumentError`
 
+## Ready-made separators
+
+For vehicle routing, [`CVRPSEPSeparator`](@ref) calls the
+[CVRPSEP](https://econ.au.dk/research/researcher-websites/jens-lysgaard/cvrpsep/)
+library of Jens Lysgaard, so you have no separation to write. It separates four inequalities:
+
+| Inequality | Value |
+|:---|:---|
+| rounded capacity | `Vertigo.ROUNDED_CAPACITY` |
+| framed capacity | `Vertigo.FRAMED_CAPACITY` |
+| strengthened comb | `Vertigo.STRENGTHENED_COMB` |
+| homogeneous multistar | `Vertigo.MULTISTAR` |
+
+The library is not installed with Vertigo: add the package `CVRPSEP_jll`, and load it.
+It has its own license, the Common Public License 1.0.
+
+The model does not say which variable is which edge, so you give it, with the
+demands and the capacity. Here the depot is vertex 1, and one vehicle of capacity 10
+visits three customers of demand 6:
+
+```@example cuts
+using CVRPSEP_jll
+
+arcs = [(i, j) for i in 1:4 for j in 1:4 if i != j]
+@variable(Model(), x[arcs])
+edge_of = Dict(x[a] => a for a in arcs)
+capacity_cuts = CVRPSEPSeparator(Vertigo.ROUNDED_CAPACITY, edge_of, [0, 6, 6, 6], 10)
+
+overloaded_route = Dict(x[a] => 1.0 for a in [(1, 2), (2, 3), (3, 4), (4, 1)])
+cuts = capacity_cuts(overloaded_route, root)
+@assert any(cut -> length(cut.coefficients) == 6 && cut.set.lower == 4, cuts) # hide
+[(length(cut.coefficients), cut.set) for cut in cuts]
+```
+
+The customers need two vehicles, so four arcs at least must link them to the depot: six
+variables, and a right-hand side of 4. The route has only two of these arcs.
+
+Each inequality is a family like any other, with a level and statistics of its own:
+
+```julia
+separator(inequality) = CVRPSEPSeparator(inequality, edge_of, demand, Q)
+cut_families = [
+    CutFamily(:capacity, separator(Vertigo.ROUNDED_CAPACITY)),
+    CutFamily(:framed, separator(Vertigo.FRAMED_CAPACITY); level = 2),
+    CutFamily(:comb, separator(Vertigo.STRENGTHENED_COMB); level = 2),
+    CutFamily(:multistar, separator(Vertigo.MULTISTAR); level = 2),
+]
+```
+
+Start with the rounded capacity cuts alone. On three instances of 53 to 62 customers, they
+gave nearly all the root bound; the three others raised it by at most 0.1% more, and the
+search took longer. Add them if your instances need them, after a
+[comparison](@ref "Statistics of the families").
+
 ## Families and levels
 
 Some cuts are quick to separate, others are expensive. Give each separator its
