@@ -10,36 +10,24 @@ Parameters for the cut-and-column-generation loop at each node.
 """
 struct CutColGenContext
     max_rounds::Int
+    min_cuts::Int
     min_gap_improvement::Float64
 end
 
 _has_no_more_columns(status::ColGen.ColGenStatus) =
     status == ColGen.optimal || status == ColGen.weak_dual_bound
 
-"""
-    stop_cutcolgen(ctx, round, nb_cuts, cg_status,
-                   prev_lp, lp) -> Bool
+# Relative move of the master LP value. Any move from 0 is infinite.
+function _relative_improvement(previous_lp, lp)
+    if iszero(previous_lp)
+        return iszero(lp) ? 0.0 : Inf
+    end
+    return abs(lp - previous_lp) / abs(previous_lp)
+end
 
-Stopping criterion for the cut-column-generation loop. Tracks
-master LP objective between rounds and stops when improvement
-falls below `min_gap_improvement`.
-"""
-function stop_cutcolgen(
-    ctx::CutColGenContext,
-    round::Int,
-    nb_cuts::Int,
-    cg_status::ColGen.ColGenStatus,
-    prev_lp::Float64,
-    lp::Float64
-)::Bool
-    round >= ctx.max_rounds && return true
-    nb_cuts == 0 && return true
-    _has_no_more_columns(cg_status) || return true
-    isinf(prev_lp) && return false
-    iszero(prev_lp) && return iszero(lp)
-    improvement = abs(lp - prev_lp) / abs(prev_lp)
-    improvement < ctx.min_gap_improvement && return true
-    return false
+function _is_useful_round(ctx::CutColGenContext, nb_cuts, previous_lp, lp)
+    return nb_cuts >= ctx.min_cuts &&
+        _relative_improvement(previous_lp, lp) >= ctx.min_gap_improvement
 end
 
 """

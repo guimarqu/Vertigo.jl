@@ -80,6 +80,15 @@ function _insert_column!(
     col_cost = compute_column_original_cost(decomp, sp_id, sol)
 
     all_coeffs = _column_row_coefficients(ws, sp_id, sol)
+    # A relaxed row needs its coefficient for when it gets its bound back.
+    for bc in ws.relaxed_branching_constraints
+        coeff = compute_branching_column_coefficient(
+            decomp, bc.orig_var, sp_id, sol
+        )
+        if !iszero(coeff)
+            all_coeffs[bc.constraint_index] = coeff
+        end
+    end
 
     # A setup variable already gave the column its value in the convexity rows,
     # through its coupling coefficients.

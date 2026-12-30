@@ -18,6 +18,7 @@ include("subproblem_solution.jl")
 include("column_pool.jl")
 include("builder.jl")
 include("cut_separation.jl")
+include("node_info.jl")
 
 # Abstract types
 export AbstractDecomposition, AbstractSubproblemSolution
@@ -57,7 +58,10 @@ export add_pure_master_mapping!
 export add_coupling_constraint!, build
 
 # Cut separation
-export AbstractCutSeparator, SeparatedCut, separate, CustomCutSeparator
+export SeparatedCut
+
+# Node given to the user callbacks
+export NodeInfo
 
 # Interface functions
 export original_cost, coupling_coefficients

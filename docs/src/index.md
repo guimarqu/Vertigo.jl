@@ -171,7 +171,7 @@ Vertigo works on each of these costs:
 | how a block is priced | its JuMP model and the solver; a knapsack algorithm (`KnapsackPricer`); your function | `set_pricer!` |
 | dual stabilization | none; smoothing | `smoothing_alpha` in [`ColGenConfig`](@ref) |
 | dual warm start | none; subgradient | `subgradient_iterations` in [`ColGenConfig`](@ref) |
-| cuts | none; your separator | `separator` in [`BranchCutPriceConfig`](@ref) |
+| cuts | none; your separators | `separator` or `cut_families` in [`BranchCutPriceConfig`](@ref) |
 | node selection | depth first, breadth first, best bound first, beam, limited discrepancy | `strategy` in [`BranchCutPriceConfig`](@ref) |
 | branching | most fractional variable; strong branching | `branching_strategy` in [`BranchCutPriceConfig`](@ref) |
 | primal heuristics | restricted master IP; your function; a known solution | `rmp_heuristic`, `primal_heuristic`, `initial_solution` in [`BranchCutPriceConfig`](@ref) |

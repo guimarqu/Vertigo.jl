@@ -9,7 +9,7 @@ function _rmp_heuristic_nodes(inst; rmp_frequency, node_limit)
     # (node, next run of the heuristic), just before it may run.
     records = Tuple{Int,Int}[]
     # Vertigo calls this function at each open node, before its own heuristic.
-    function record_node(_x)
+    function record_node(_x, _node)
         push!(records, (space[].nodes_explored, space[].next_rmp_node))
         return nothing
     end

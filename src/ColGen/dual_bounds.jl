@@ -12,7 +12,12 @@ function _recompute_cost(dual_sol::DualMoiSolution, model)::Float64
     for (tagged, dual_value) in dual_sol.constraint_duals
         with_typed_ci(tagged) do ci
             cset = MOI.get(model, MOI.ConstraintSet(), ci)
-            total_cost += dual_value * _rhs(cset)
+            rhs = _rhs(cset)
+            # A relaxed branching row has no bound: its dual is zero, up to the
+            # tolerance of the solver, and the pricing does not use it.
+            if isfinite(rhs)
+                total_cost += dual_value * rhs
+            end
         end
     end
     obj_fn = MOI.get(

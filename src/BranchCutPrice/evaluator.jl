@@ -10,39 +10,24 @@ node and returns CUTOFF, FEASIBLE, or BRANCH.
 """
 struct BPEvaluator <: TreeSearch.AbstractNodeEvaluator end
 
+# Tell the column generation which branching rows the master has.
 function _rebuild_branching_constraints!(space::BranchCutPriceWorkspace)
-    bcs = bp_branching_constraints(space.ws)
-    empty!(bcs)
-    for (cut_id, ci) in space.cut_helper.active_cuts
-        ov = space.branching_cut_info[cut_id]
-        push!(bcs, ColGen.ActiveBranchingConstraint(ci, ov))
-    end
-    _update_column_branching_coefficients!(space)
+    active = MathOptState.active_rows(space.local_row_helper)
+    _replace_constraints!(
+        bp_branching_constraints(space.ws), active, space.branching_variables
+    )
+    relaxed = MathOptState.relaxed_rows(space.local_row_helper)
+    _replace_constraints!(
+        bp_relaxed_branching_constraints(space.ws), relaxed, space.branching_variables
+    )
     return
 end
 
-# A branching constraint is re-created, when its node is entered, with the
-# columns that existed when it was created. The columns generated since, in
-# other nodes, get their coefficient here: the pricing assumes it, and without
-# it a column that breaks the constraint is allowed, so the pricing finds it
-# again and it is refused as a duplicate.
-function _update_column_branching_coefficients!(space::BranchCutPriceWorkspace)
-    ws = space.ws
-    decomp = bp_decomp(ws)
-    model = bp_master_model(ws)
-    for bc in bp_branching_constraints(ws)
-        for (col_var, rec) in columns(bp_pool(ws))
-            coeff = compute_branching_column_coefficient(
-                decomp, bc.orig_var, column_sp_id(rec), rec.solution
-            )
-            if !iszero(coeff)
-                with_typed_ci(bc.constraint_index) do ci
-                    MOI.modify(
-                        model, ci, MOI.ScalarCoefficientChange(col_var, coeff)
-                    )
-                end
-            end
-        end
+function _replace_constraints!(constraints, rows, branching_variables)
+    empty!(constraints)
+    for (row_id, ci) in rows
+        orig_var = branching_variables[row_id]
+        push!(constraints, ColGen.ActiveBranchingConstraint(ci, orig_var))
     end
     return
 end
@@ -188,6 +173,21 @@ function _run_node_column_generation!(space::BranchCutPriceWorkspace)
     return cg_output
 end
 
+# The current node, as the cut separator and the primal heuristic receive it.
+function _node_info(space::BranchCutPriceWorkspace, depth)
+    X = orig_var_type(bp_decomp(space.ws))
+    branching = Pair{X,Union{MOI.LessThan{Float64},MOI.GreaterThan{Float64}}}[]
+    # The ids increase with the depth.
+    rows = MathOptState.active_rows(space.local_row_helper)
+    for (row_id, tagged_ci) in sort!(collect(rows); by = first)
+        set = with_typed_ci(
+            ci -> MOI.get(space.backend, MOI.ConstraintSet(), ci), tagged_ci
+        )
+        push!(branching, space.branching_variables[row_id] => set)
+    end
+    return NodeInfo{X}(depth, space.nodes_explored, branching)
+end
+
 function TreeSearch.evaluate!(
     ::BPEvaluator, space::BranchCutPriceWorkspace, node
 )
@@ -195,24 +195,10 @@ function TreeSearch.evaluate!(
 
     _rebuild_branching_constraints!(space)
 
-    # First CG + cut separation
-    cg_output = _run_node_column_generation!(space)
-    nb_cuts = _separate_and_add_cuts!(space, cg_output)
-    lp = _master_lp_obj(cg_output)
-    round = 0
-    prev_lp = Inf
+    node_info = _node_info(space, node.depth)
 
-    # Cut-and-column-generation loop
-    while !stop_cutcolgen(
-        space.cutcolgen_ctx, round, nb_cuts,
-        cg_output.status, prev_lp, lp
-    )
-        prev_lp = lp
-        round += 1
-        cg_output = _run_node_column_generation!(space)
-        nb_cuts = _separate_and_add_cuts!(space, cg_output)
-        lp = _master_lp_obj(cg_output)
-    end
+    cg_output = _run_node_column_generation!(space)
+    cg_output = _run_cut_rounds!(space, cg_output, node_info)
 
     # Root LP value after valid inequality separation
     # (`nothing` if the root LP was infeasible or never solved).
@@ -292,7 +278,7 @@ function TreeSearch.evaluate!(
 
     # Before the restricted master heuristic, which can combine its columns.
     if !isnothing(space.primal_heuristic) && !_time_is_up(space)
-        _run_primal_heuristic!(space, cg_output)
+        _run_primal_heuristic!(space, cg_output, node_info)
     end
 
     # Restricted master IP heuristic

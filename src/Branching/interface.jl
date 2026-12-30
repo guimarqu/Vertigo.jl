@@ -27,6 +27,11 @@ bp_branching_constraints(ws::ColGen.ColGenWorkspace) =
 bp_branching_constraints(ws::ColGen.ColGenLoggerWorkspace) =
     ws.inner.branching_constraints
 
+bp_relaxed_branching_constraints(ws::ColGen.ColGenWorkspace) =
+    ws.relaxed_branching_constraints
+bp_relaxed_branching_constraints(ws::ColGen.ColGenLoggerWorkspace) =
+    ws.inner.relaxed_branching_constraints
+
 bp_robust_cuts(ws::ColGen.ColGenWorkspace) = ws.robust_cuts
 bp_robust_cuts(ws::ColGen.ColGenLoggerWorkspace) =
     ws.inner.robust_cuts

@@ -30,14 +30,14 @@ include(joinpath(@__DIR__, "..", "views.jl"))
 flowchart([ # hide
     node("cg", "Column generation at the node", 300, 30; kind = "start", href = "#Robust-cuts"), # hide
     node("pj", "Master solution in your variables", 300, 115; href = "#What-the-separator-receives"), # hide
-    node("sp", "Your separator", 300, 200; href = "#What-the-separator-returns"), # hide
-    node("ad", "Add the cuts to the master", 300, 285; href = "#Robust-cuts"), # hide
-    node("t", "Keep going?", 300, 375; kind = "decision", width = 140, href = "#When-the-rounds-stop"), # hide
+    node("sp", "Separators of the current level", 300, 200; href = "#Families-and-levels"), # hide
+    node("ad", "Add the violated cuts to the master", 300, 285; href = "#Violated-cuts"), # hide
+    node("t", "Next level?", 300, 375; kind = "decision", width = 140, href = "#The-next-level"), # hide
     node("out", "Node bound", 300, 460; kind = "end"), # hide
 ], [ # hide
     edge("cg", "pj"), edge("pj", "sp"), edge("sp", "ad"), edge("ad", "t"), # hide
-    edge("t", "out", "otherwise"), # hide
-    edge("t", "cg", "cuts added & LP moved"; back = true, bend = -260), # hide
+    edge("t", "out", "none left"), # hide
+    edge("t", "cg", "one more round"; back = true, bend = -420), # hide
 ], height = 520) # hide
 ```
 
@@ -60,60 +60,243 @@ Such cuts are called *robust*.
 
 ## What the separator receives
 
-A dictionary from each original variable to its value in the current master
-solution. With `@dantzig_wolfe`, the keys are
-the `VariableRef`s of your JuMP model, so `values[y[k]]` reads the value of
-`y[k]`. A variable at zero may be absent: read it with `get(values, v, 0.0)`.
+Two arguments, `separator(values, node)`:
+
+- `values`: a dictionary from each original variable to its value in the
+  current master solution. With `@dantzig_wolfe`, the keys are the
+  `VariableRef`s of your JuMP model, so `values[y[k]]` reads the value of
+  `y[k]`. A variable at zero may be absent: read it with `get(values, v, 0.0)`.
+- `node`: the [`Vertigo.NodeInfo`](@ref) being separated, with its depth,
+  its number and its branching constraints.
 
 ## What the separator returns
 
 A vector of cuts, each a `SeparatedCut`: a dictionary from your
 variables to coefficients, and an `MOI.GreaterThan`, `MOI.LessThan` or
-`MOI.EqualTo` set. An empty vector says that no cut is violated. Wrap the
-function in a `CustomCutSeparator` and pass it as `separator` in
-[`BranchCutPriceConfig`](@ref), with `max_cut_rounds` above zero: it is 0
-by default, which turns separation off. The separator must return valid
-inequalities: Vertigo does not check them.
+`MOI.EqualTo` set. An empty vector says that no cut is violated. Pass the
+function as `separator` in [`BranchCutPriceConfig`](@ref), or several of them as
+[families](@ref "Families and levels").
+
+The cuts must be valid for the whole problem, not only below `node`: a cut
+stays in the master until the end of the search. So do not use the branching
+constraints of the node to derive a cut: it could remove the optimum, which may
+be in another branch. Vertigo does not check it, and would report a worse
+solution as optimal.
 
 A cut can contain any variable of your model: those of the subproblems, setup
 variables included, and the pure master variables. A cut that contains another
 variable throws an `ArgumentError`.
 
-## When the rounds stop
+### Violated cuts
 
-After each round, the node goes on with another round of column generation
-and separation only if all of these hold:
+Vertigo adds only the cuts that the master solution violates, by more than
+``10^{-6}``. The violation is the distance from the solution to the cut: the
+amount by which the constraint is broken, divided by the Euclidean norm of the
+coefficients. It does not depend on how the cut is scaled. A cut without
+coefficients has no norm, and the amount is not divided: ``0 \ge 1`` is violated
+by 1, is added, and makes the node infeasible.
 
-- the round added at least one cut
-- fewer than `max_cut_rounds` rounds have run
-- column generation ended with status `optimal`
-- the master LP value moved by at least `min_gap_improvement`, relatively
-  (1% by default)
+So a separator does not have to test the violation, nor to remember the cuts it
+has returned: the master solution satisfies the cuts of the master. Such cuts are
+counted as discarded in the [statistics](@ref "Statistics of the families"), which is
+normal.
+
+## With or without a state
+
+A separator is anything that can be called with the two arguments. Vertigo
+treats all of them the same way; what changes is what you keep between two
+calls.
+
+**Without a state**, a function is enough: the cuts depend only on the
+arguments and on the data of the problem. Choose it when the cuts are quick to
+compute from scratch. This one looks for machines that are too small to hold
+all the tasks, the most open ones first; one of the other machines must then be
+open. With ``y_k = 1`` when machine ``k`` is open:
+
+```@example cuts
+function cover_separator(y, capacity, total_weight)
+    return function (values, _node)
+        ȳ = [get(values, y[k], 0.0) for k in eachindex(capacity)]
+        held = 0.0
+        others = Int[]
+        for k in sortperm(ȳ; rev = true)
+            if held + capacity[k] < total_weight
+                held += capacity[k]
+            else
+                push!(others, k)
+            end
+        end
+        cut = Dict(y[k] => 1.0 for k in others)
+        return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(1.0))]
+    end
+end
+
+@variable(Model(), y[1:3])
+separator = cover_separator(y, [5, 4, 3], 8)
+root = Vertigo.NodeInfo{VariableRef}(0, 1, [])
+cut = only(separator(Dict(y[1] => 1.0, y[2] => 0.5), root))
+@assert cut.coefficients == Dict(y[2] => 1.0, y[3] => 1.0) # hide
+cut.coefficients
+```
+
+The first machine holds 5 of the 8 units of weight, so machine 2 or 3 must be
+open: the cut is ``y_2 + y_3 \ge 1``, and the point has only 0.5.
+
+**With a state**, the separator keeps something from one call to the next, such
+as a separation problem that is built once, or a pool of cuts. A callable struct
+shows this state in its fields: see [A separator with a state](@ref). A function
+can also hold a state, when it captures an object that it changes, like the
+separation LP of the [example](@ref "Example: machines that must hold every task")
+below. Two rules then apply:
+
+- The state lives for the whole search: the same object is called at every
+  node, and the search jumps between branches
+- The state belongs to one model, because it holds its variables. Build a new
+  separator for each model: a cut on the variables of another one throws an
+  `ArgumentError`
+
+## Families and levels
+
+Some cuts are quick to separate, others are expensive. Give each separator its
+own [`CutFamily`](@ref), and a *level*: the families of level 1 are called first,
+and the next ones only when the first ones no longer help.
+
+```@example cuts
+no_cut(_values, _node) = SeparatedCut{VariableRef}[]
+config = BranchCutPriceConfig(cut_families = [
+    CutFamily(:easy, no_cut),
+    CutFamily(:expensive, no_cut; level = 2, max_rounds = 5),
+])
+nothing # hide
+```
+
+Here, `no_cut` stands for your separators; the
+[example](@ref "Example: machines that must hold every task") at the end of the page
+compares two real ones. The settings of a family:
+
+- `level` is 1 by default. Families of the same level are called in the same round
+- `max_rounds` limits the calls to the separator per node
+- `max_cuts_per_round` limits the cuts added per call. The most
+  [violated](@ref "Violated cuts") ones are kept
+
+`separator = f` is a shorthand for one family with the default settings.
+
+A level can also be a function of the node, which returns `nothing` to leave the
+family out. To separate at the root only:
+
+```@example cuts
+at_root(node) = node.depth == 0 ? 1 : nothing
+CutFamily(:root_only, no_cut; level = at_root)
+nothing # hide
+```
+
+### Limit the cuts of a call
+
+A separator can find many similar cuts in one call. Each one makes the master larger,
+and often one of them is enough. Take machines that hold two units each, and at most one
+unit of overtime, to cover three units of work. With ``x_k = 1`` when machine ``k`` is
+open, and ``w`` the overtime:
+
+```math
+\begin{aligned}
+\min\ & 3 x_1 + 4 x_2 + 4.5 x_3 + 5 w \\
+\text{s.t.}\ & 2 (x_1 + x_2 + x_3) + w \ge 3 \\
+& x \text{ binary}, \quad 0 \le w \le 1
+\end{aligned}
+```
+
+```@example
+using Markdown; Markdown.MD(Markdown.Code("julia", read(joinpath(@__DIR__, "..", "models", "small_cover.jl"), String))) # hide
+```
+
+One machine and the overtime, or two machines, are needed: the sum of all the variables
+is at least 2, and so at least 1.6, 1.7 or 1.9. This separator returns the three cuts:
+
+```@example cuts
+function solve_small_cover(separator; settings...)
+    model = VertigoDoc.small_cover_model()
+    decomposition, _ = @dantzig_wolfe model begin
+        x[k] => subproblem(k)
+        overtime => master()
+        cover => master()
+    end
+    family = CutFamily(:sum, separator(model); settings...)
+    config = BranchCutPriceConfig(cut_families = [family], rmp_heuristic = false)
+    optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+    set_optimizer(model, optimizer)
+    optimize!(model)
+    return optimizer.output
+end
+
+sum_cut(model, rhs) = SeparatedCut{VariableRef}(
+    Dict(v => 1.0 for v in all_variables(model)), MOI.GreaterThan(rhs))
+
+three_cuts(model) = (_values, _node) -> [sum_cut(model, rhs) for rhs in (1.6, 1.7, 1.9)]
+
+all_cuts = solve_small_cover(three_cuts)
+one_cut = solve_small_cover(three_cuts; max_cuts_per_round = 1)
+@assert all_cuts.root_lp_value ≈ one_cut.root_lp_value ≈ 6.6 # hide
+@assert (all_cuts.cut_statistics[:sum].cuts, one_cut.cut_statistics[:sum].cuts) == (3, 1) # hide
+(cuts = all_cuts.cut_statistics[:sum].cuts, root = all_cuts.root_lp_value),
+(cuts = one_cut.cut_statistics[:sum].cuts, root = one_cut.root_lp_value)
+```
+
+The bound is the same with one cut: the most violated one implies the two others.
+
+## The next level
+
+A round calls the families of one level. If they find violated cuts, the cuts are
+added and column generation runs again. The round is *useful* when it added at least
+`min_cuts` cuts (1 by default) and moved the master LP value by at least
+`min_gap_improvement`, relatively (``10^{-4}`` by default).
+
+- After a useful round, Vertigo goes back to the first level: the master solution
+  has changed, so the easy families may find cuts again, and they cost less
+- After another round, it goes up to the next level
+
+**Stops** when:
+
+- a round of the last level was not useful
+- `max_cut_rounds` rounds have run (30 by default; 0 turns separation off)
+- no family has calls left
+- column generation did not end with an optimal master solution
+
+## Statistics of the families
+
+Is a family worth its time? The output of a search counts, for each family:
+
+| Statistic | Meaning |
+|:---|:---|
+| `calls` | calls to the separator |
+| `successful_calls` | calls that gave at least one violated cut |
+| `nodes` | nodes where the separator was called |
+| `cuts` | cuts added to the master |
+| `discarded_cuts` | cuts returned although the master solution satisfies them |
+| `separation_time` | seconds spent in the separator, its compilation included |
+| `root_bound_gain` | how much the master LP value moved at the root, over the rounds where the family added cuts |
+
+Read them in `optimizer.output.cut_statistics[:name]`, where `optimizer` is the
+`Vertigo.Optimizer` given to the model.
+
+The gain of a family alone does not say what it is worth. It depends on the families
+called before it, and those that add cuts in the same round are each given the whole gain
+of the round. **To compare families, solve the same instances with all of them, then
+without each one in turn**, and compare the bounds, the nodes and the times. The next
+section does it at the root.
 
 ## Example: machines that must hold every task
 
 Five machines must be opened, at a cost, before they take tasks; each task
 weighs the same on every machine. The decomposition puts a machine, its
-opening variable ``y_k`` and its tasks in one block:
-
-```@example cuts
-model = VertigoDoc.opening_costs_model(opening_data)
-decomposition, _ = @dantzig_wolfe model begin
-    x[k, _] => subproblem(k)
-    y[k] => subproblem(k)
-    assign[_] => master()
-    knapsack[k] => subproblem(k)
-end
-nothing # hide
-```
+opening variable ``y_k`` and its tasks in one block.
 
 !!! details "The model (`VertigoDoc.opening_costs_model`)"
     ```@example
     using Markdown; Markdown.MD(Markdown.Code("julia", read(joinpath(@__DIR__, "..", "models", "opening_costs.jl"), String))) # hide
     ```
 
-Any integer solution opens a set ``h`` of machines whose capacities add up
-to the total weight ``W``. Let ``H`` be all such sets. For ``\psi \ge 0``
+Any integer solution opens a set ``h`` of machines whose capacities add up to at
+least the total weight ``W``. Let ``H`` be all such sets. For ``\psi \ge 0``
 with ``\psi^\top h \ge 1`` for every ``h \in H``, the inequality
 ``\psi^\top y \ge 1`` is valid. Given the master's values ``\bar y``, the
 most violated one solves
@@ -138,13 +321,11 @@ function capacity_separator(y)
     set_silent(separation)
     @variable(separation, ψ[machines] >= 0)
     @constraint(separation, [h in H], sum(ψ[k] * h[k] for k in machines) >= 1)
-    return CustomCutSeparator() do values
+    return function (values, _node)
         ȳ = [get(values, y[k], 0.0) for k in machines]
         @objective(separation, Min, sum(ȳ[k] * ψ[k] for k in machines))
         optimize!(separation)
-        if objective_value(separation) >= 1 - 1e-6
-            return SeparatedCut{VariableRef}[]
-        end
+        assert_is_solved_and_feasible(separation)
         cut = Dict(y[k] => value(ψ[k]) for k in machines)
         return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(1.0))]
     end
@@ -152,49 +333,68 @@ end
 nothing # hide
 ```
 
-The root node alone (`node_limit = 1`), without and then with the separator:
+A cheaper family for the same relation is the `cover_separator` of
+[With or without a state](@ref): it only sorts the machines.
+
+Now the comparison, at the root node alone (`node_limit = 1`): without cuts, with each
+family, and with both, the LP at level 2. Each run needs a fresh model and decomposition:
 
 ```@example cuts
-function root_bound(model, decomposition; kwargs...)
-    config = BranchCutPriceConfig(; node_limit = 1, rmp_heuristic = false, kwargs...)
-    set_optimizer(model, Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config))
+function root_bound(families)
+    model = VertigoDoc.opening_costs_model(opening_data)
+    decomposition, _ = @dantzig_wolfe model begin
+        x[k, _] => subproblem(k)
+        y[k] => subproblem(k)
+        assign[_] => master()
+        knapsack[k] => subproblem(k)
+    end
+    config = BranchCutPriceConfig(
+        cut_families = families(model[:y]), node_limit = 1, rmp_heuristic = false)
+    optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+    set_optimizer(model, optimizer)
     optimize!(model)
-    return objective_bound(model)
+    calls = ["$(s.calls) calls of $name" for (name, s) in optimizer.output.cut_statistics]
+    return (bound = round(objective_bound(model); digits = 1), calls = join(calls, ", "))
 end
-without = root_bound(model, decomposition)
 
-model = VertigoDoc.opening_costs_model(opening_data)  # a fresh decomposition for the second run
-decomposition, _ = @dantzig_wolfe model begin
-    x[k, _] => subproblem(k)
-    y[k] => subproblem(k)
-    assign[_] => master()
-    knapsack[k] => subproblem(k)
+cover(y) = CutFamily(
+    :cover, cover_separator(y, opening_data.capacity, total_weight))
+capacity(y; level = 1) = CutFamily(:capacity, capacity_separator(y); level)
+
+runs = [
+    "no cut" => root_bound(y -> []),
+    "cover" => root_bound(y -> [cover(y)]),
+    "capacity" => root_bound(y -> [capacity(y)]),
+    "both" => root_bound(y -> [cover(y), capacity(y; level = 2)]),
+]
+@assert isapprox([last(r).bound for r in runs[[1, 3, 4]]], [396.295, 440.395, 440.395]; atol = 0.2) # hide
+@assert last(runs[2]).bound < 410 # hide
+for (name, run) in runs
+    println(rpad(name, 10), run.bound, "  ", run.calls)
 end
-separator = capacity_separator(model[:y])
-with = root_bound(model, decomposition; separator, max_cut_rounds = 20, min_gap_improvement = 0.0)
-@assert isapprox(without, 396.2954; atol = 1e-3) # hide
-@assert isapprox(with, 440.395; atol = 1e-3) # hide
-(without, with)
 ```
 
-The cuts raise the root bound from about 396.3 to 440.4; the optimum is
-440.55. The tutorial [Cuts on the original variables](../generated/06_cuts.md)
-goes on to solve it, and shows what the tree costs without them.
+The optimum is 440.55. The capacity cuts close almost all the gap, and the cover cuts
+alone close little of it. With both, the bound is the one of the capacity cuts, and the LP
+is solved fewer times: this is what a cheap family at level 1 is for. The number of calls
+can change with the solver. The tutorial
+[Cuts on the original variables](../generated/06_cuts.md) solves the whole problem.
 
 ## Settings
 
 | Setting | Step |
 |:---|:---|
-| `separator` | [What the separator returns](@ref) |
-| `max_cut_rounds`, `min_gap_improvement` | [When the rounds stop](@ref) |
+| `separator` | [What the separator receives](@ref), [What the separator returns](@ref) |
+| `cut_families` | [Families and levels](@ref) |
+| `max_cut_rounds`, `min_cuts`, `min_gap_improvement` | [The next level](@ref) |
 
 All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 
 ## Limits
 
+- A cut must be valid for the whole problem, and it is active at every node:
+  there are no cuts for one part of the tree.
 - Only robust cuts: a cut is linear in the original variables. Cuts on the
   columns themselves (such as subset-row cuts) are not supported.
-- Cuts are separated at every node; there is no setting to separate at the
-  root only.
 - The separator sees the master solution in your variables only: it cannot
   read the columns.

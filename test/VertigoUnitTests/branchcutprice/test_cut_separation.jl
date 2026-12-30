@@ -2,9 +2,20 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-using Vertigo.BranchCutPrice: _separate_and_add_cuts!, _add_robust_cut!
+using Vertigo.BranchCutPrice: _separate_and_add_cuts!, _add_robust_cut!,
+    _check_cut_variables, _node_info
 using Vertigo.ColGen: DualMoiSolution, MasterDualSolution, TaggedCI,
     _compute_sp_reduced_costs
+
+struct CountingSeparator
+    calls::Base.RefValue{Int}
+    cut::SeparatedCut{VariableRef}
+end
+
+function (separator::CountingSeparator)(_values, _node)
+    separator.calls[] += 1
+    return [separator.cut]
+end
 
 function test_cut_separation_after_column_insertion()
     @testset "[cut_separation] separates after a column is added to the master" begin
@@ -12,10 +23,10 @@ function test_cut_separation_after_column_insertion()
         # the last master solution does not cover them.
         inst = random_gap_instance(2, 5; seed=42)
         separated = Any[]
-        separator = CustomCutSeparator(function (x)
+        function separator(x, _node)
             push!(separated, x)
             return SeparatedCut{Tuple{Int,Int}}[]
-        end)
+        end
         space = BranchCutPriceWorkspace(
             build_gap_decomp(inst),
             BranchCutPriceConfig(separator=separator, max_cut_rounds=1)
@@ -25,7 +36,7 @@ function test_cut_separation_after_column_insertion()
         column = MOI.add_variable(space.backend)
         MOI.add_constraint(space.backend, column, MOI.GreaterThan(0.0))
 
-        @test _separate_and_add_cuts!(space, cg_output) == 0
+        @test _separate_and_add_cuts!(space, space.cut_families, _node_info(space, 0)) == [0]
 
         # The point to separate assigns every task exactly once.
         x = only(separated)
@@ -49,11 +60,9 @@ function test_cut_separation_max_cut_rounds()
             end
             calls = Ref(0)
             # Both variables are 1 in every integer solution.
-            separator = CustomCutSeparator(function (_values)
-                calls[] += 1
-                cut = Dict(x[1] => 1.0, x[2] => 1.0)
-                return [SeparatedCut{VariableRef}(cut, MOI.GreaterThan(2.0))]
-            end)
+            separator = CountingSeparator(calls, SeparatedCut{VariableRef}(
+                Dict(x[1] => 1.0, x[2] => 1.0), MOI.GreaterThan(2.0)
+            ))
             space = BranchCutPriceWorkspace(
                 decomp, BranchCutPriceConfig(; separator, max_cut_rounds)
             )
@@ -63,7 +72,7 @@ function test_cut_separation_max_cut_rounds()
             @test output.status == Vertigo.OPTIMAL
             @test output.incumbent.obj_value ≈ 7.0 atol=1e-6
             @test (calls[] > 0) == separates
-            @test (space.total_cuts_separated > 0) == separates
+            @test (output.cut_statistics[:separator].cuts > 0) == separates
         end
     end
 end
@@ -96,7 +105,7 @@ function test_cut_separation_pure_master_variable()
 
         @variable(Model(), other)
         unknown = SeparatedCut{VariableRef}(Dict(other => 1.0), MOI.GreaterThan(1.0))
-        @test_throws "not a variable of the decomposition" _add_robust_cut!(space, unknown)
+        @test_throws "not a variable of the decomposition" _check_cut_variables(decomp, unknown)
     end
 end
 
@@ -116,12 +125,12 @@ function test_original_values_pure_master_variable()
             cover => master()
         end
         separated = []
-        separator = CustomCutSeparator(function (values)
+        function separator(values, _node)
             push!(separated, values)
             return SeparatedCut{VariableRef}[]
-        end)
+        end
         received = []
-        primal_heuristic = function (values)
+        primal_heuristic = function (values, _node)
             push!(received, values)
             return nothing
         end
@@ -135,6 +144,54 @@ function test_original_values_pure_master_variable()
             @test values[w] ≈ 3.0 atol=1e-6
             @test values[x[1]] ≈ 0.75 atol=1e-6
         end
+    end
+end
+
+function test_node_info()
+    @testset "[cut_separation] the separator and the heuristic receive the node" begin
+        # The root LP takes x[1] = 1 and x[2] = 1/2, so x[2] is branched on. Node
+        # 2, x[2] <= 0, costs 3 + 5 = 8: the incumbent x = (1, 1), of cost 7,
+        # closes it before the separation. Node 3, x[2] >= 1, is separated, then
+        # branched on x[1]: the heuristic runs at the same two nodes.
+        model = Model(HiGHS.Optimizer)
+        set_silent(model)
+        @variable(model, x[k in 1:2], Bin)
+        @variable(model, 0 <= w <= 1)
+        @constraint(model, cover, 2 * x[1] + 2 * x[2] + w >= 3)
+        @objective(model, Min, 3 * x[1] + 4 * x[2] + 5 * w)
+        decomp, _ = @dantzig_wolfe model begin
+            x[k] => subproblem(k)
+            w => master()
+            cover => master()
+        end
+        nodes = []
+        function separator(_values, node)
+            push!(nodes, node)
+            return SeparatedCut{VariableRef}[]
+        end
+        heuristic_nodes = []
+        function primal_heuristic(_values, node)
+            push!(heuristic_nodes, node)
+            return nothing
+        end
+        config = BranchCutPriceConfig(;
+            separator, primal_heuristic, max_cut_rounds = 1, rmp_heuristic = false
+        )
+
+        output = run_branch_and_price(BranchCutPriceWorkspace(decomp, config))
+
+        @test output.status == Vertigo.OPTIMAL
+        @test length(nodes) == 2
+        @test nodes[1].depth == 0
+        @test nodes[1].number == 1
+        @test isempty(nodes[1].branching)
+        @test nodes[2].depth == 1
+        @test nodes[2].number == 3
+        @test only(nodes[2].branching) == (x[2] => MOI.GreaterThan(1.0))
+        @test [node.number for node in heuristic_nodes] == [1, 3]
+        @test [node.depth for node in heuristic_nodes] == [0, 1]
+        @test isempty(heuristic_nodes[1].branching)
+        @test only(heuristic_nodes[2].branching) == (x[2] => MOI.GreaterThan(1.0))
     end
 end
 
@@ -184,5 +241,6 @@ function test_cut_separation()
     test_cut_separation_max_cut_rounds()
     test_cut_separation_pure_master_variable()
     test_original_values_pure_master_variable()
+    test_node_info()
     test_cut_separation_setup_variable()
 end

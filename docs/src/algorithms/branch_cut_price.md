@@ -63,8 +63,10 @@ been evaluated, or at `time_limit`.
 
 ## Evaluate the node
 
-A node is the master with the branching constraints of its ancestors. Its
-evaluation runs [column generation](@ref "Column generation"), starting
+A node is the master with the branching constraints of its ancestors. Up to
+`max_relaxed_branching_rows` branching constraints of other nodes stay in the
+master too, without their bound, so that going back to them is cheap. The
+evaluation of a node runs [column generation](@ref "Column generation"), starting
 from all the columns of the previous nodes, then, if a separator is set,
 alternates cut rounds and column generation until the cuts stop helping:
 
@@ -76,14 +78,14 @@ flowchart([ # hide
     node("out", "Node bound z_DB", 300, 290; kind = "end"), # hide
 ], [ # hide
     edge("cg", "sep"), edge("sep", "t"), edge("t", "out", "otherwise"), # hide
-    edge("t", "cg", "cuts added & LP moved"; back = true, bend = -260), # hide
+    edge("t", "cg", "one more round"; back = true, bend = -260), # hide
 ], height = 350) # hide
 ```
 
-The loop goes on while all of these hold: a round added cuts, fewer than
-`max_cut_rounds` rounds ran, column generation ended `optimal`, and the master
-LP value moved by at least `min_gap_improvement` (relative). The cuts, their
-validity and how to write a separator are on [Cut separation](@ref).
+The separators can be split into levels, from the quick ones to the expensive
+ones: a round that hardly helps moves to the next level, and the loop stops after
+the last one, or after `max_cut_rounds` rounds. The levels and how to
+write a separator are on [Cut separation](@ref).
 
 **Hands on**: the column generation result of the last round: its status,
 bound and master solution. The node's bound is never weaker than its
@@ -139,9 +141,11 @@ and `value` for the incumbent, `objective_bound` for the best dual bound,
 | `OTHER_LIMIT` | `raw_status` is `WEAK_DUAL_BOUND`: nodes were left that nothing more can be done for, but that their dual bound does not close; check the bound that your pricing function returns |
 | `OTHER_LIMIT` | `raw_status` is `SEARCH_INCOMPLETE`: a beam search dropped nodes that could hold a better solution |
 
-Without JuMP, `run_branch_and_price` returns a `BPOutput`, which also holds the
-master LP value at the root after the cut rounds. Its status values are not
-exported: write `Vertigo.OPTIMAL`.
+The `output` field of the `Vertigo.Optimizer` holds the rest, in a
+[`Vertigo.BPOutput`](@ref): the master LP value at the root after the cut rounds, and the
+[statistics of the cut families](@ref "Statistics of the families"). Without JuMP,
+`run_branch_and_price` returns the same object. Its status values are not exported: write
+`Vertigo.OPTIMAL`.
 
 ## Example: the search tree
 
@@ -198,7 +202,7 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 | Setting | Step |
 |:---|:---|
 | `strategy`, `node_limit`, `time_limit` | [Select a node](@ref) |
-| `colgen`, `separator`, `max_cut_rounds`, `min_gap_improvement` | [Evaluate the node](@ref) |
+| `colgen`, `max_relaxed_branching_rows`, `separator`, `cut_families`, `max_cut_rounds`, `min_cuts`, `min_gap_improvement` | [Evaluate the node](@ref) |
 | `tol` | [Close or keep the node](@ref) |
 | `primal_heuristic`, `rmp_heuristic`, `rmp_frequency`, `rmp_min_interval`, `rmp_time_ratio`, `rmp_min_time_limit`, `rmp_time_limit`, `rmp_node_limit`, `initial_solution` | [Primal heuristics at the node](@ref) |
 | `branching_strategy` | [Branch](@ref) |

@@ -77,7 +77,7 @@ A keyed collection of cut activations and deactivations representing the
 difference between two B&B tree nodes.
 
 Dict-based merge semantics: a cut either gets activated or deactivated at a
-given node — the last assignment wins (unlike `LocalCutChangeDiff` which uses
+given node — the last assignment wins (unlike `LocalRowChangeDiff` which uses
 vcat accumulation).
 
 # Fields

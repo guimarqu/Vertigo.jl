@@ -108,10 +108,14 @@ to set.
 
 ## Your heuristic
 
-`primal_heuristic` is a function called at each node that stays open, just
-before branching, with the master LP solution as a dictionary from your
-variables to their values. It returns a solution in the same form as
-`initial_solution`, or `nothing`. The solution is checked and costed like a
+`primal_heuristic` is a function, or any callable object, called at each node
+that stays open, just before branching. It receives two arguments, like a cut
+separator: the master LP solution, as a dictionary from your variables to their
+values, and the [node](@ref Vertigo.NodeInfo), with its depth, its number and its
+branching constraints. To run it at the root only, return `nothing` when
+`node.depth > 0`.
+
+It returns a solution in the same form as `initial_solution`, or `nothing`. The solution is checked and costed like a
 known one. A typical heuristic rounds the master solution, or fixes the
 nearly integral variables and solves the rest. The tutorial
 [Starting from known solutions](../generated/07_external_solutions.md)
