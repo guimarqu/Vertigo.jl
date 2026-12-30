@@ -102,3 +102,35 @@ function test_reformulation_id_order()
         @test hash(row) != hash(TaggedCI(4, Vertigo.Reformulation.SAF_EQ))
     end
 end
+
+# Three kinds of rows and variable bounds, so that several constraint types are
+# read: x is basic, z sits on its bound of 0, the rows `leq` and `eq` are active.
+function test_reformulation_read_solutions()
+    for sense in (MOI.MIN_SENSE, MOI.MAX_SENSE)
+        @testset "[reformulation] solutions and duals match those of the solver, $sense" begin
+            sign = sense == MOI.MIN_SENSE ? 1 : -1
+            model = Model(HiGHS.Optimizer)
+            set_silent(model)
+            @variable(model, x >= 0)
+            @variable(model, 0 <= y <= 10)
+            @variable(model, z >= 0)
+            leq = @constraint(model, y <= 3)
+            geq = @constraint(model, x >= 1)
+            eq = @constraint(model, x + y + z == 8)
+            @objective(model, sense, sign * (2x + y + 4z))
+            optimize!(model)
+            @test termination_status(model) == MOI.OPTIMAL
+
+            backend = JuMP.backend(model)
+            # y = 3 is the cheapest, x takes the rest.
+            @test get_primal_solution(backend) == Dict(index(x) => 5.0, index(y) => 3.0)
+            # One more unit of `eq` costs 2, one of `leq` saves 1, and z costs 4 - 2.
+            # A cost is a loss in a maximization.
+            @test Vertigo.Reformulation.get_dual_solution(backend) == Dict(
+                TaggedCI(index(eq)) => 2.0sign,
+                TaggedCI(index(leq)) => -1.0sign,
+                TaggedCI(index(LowerBoundRef(z))) => 2.0sign
+            )
+        end
+    end
+end

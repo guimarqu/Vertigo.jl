@@ -16,8 +16,9 @@ solution before calling this function.
 """
 function get_primal_solution(model)
     result = Dict{MOI.VariableIndex,Float64}()
-    for var in MOI.get(model, MOI.ListOfVariableIndices())
-        val = MOI.get(model, MOI.VariablePrimal(), var)
+    variables = MOI.get(model, MOI.ListOfVariableIndices())
+    values = MOI.get(model, MOI.VariablePrimal(), variables)
+    for (var, val) in zip(variables, values)
         if abs(val) > ZERO_TOL
             result[var] = val
         end
@@ -46,18 +47,22 @@ function get_dual_solution(model)
     for (F, S) in MOI.get(
         model, MOI.ListOfConstraintTypesPresent()
     )
-        for ci in MOI.get(
-            model, MOI.ListOfConstraintIndices{F,S}()
-        )
-            dual_val = sense * MOI.get(
-                model, MOI.ConstraintDual(), ci
-            )
-            if !iszero(dual_val)
-                result[TaggedCI(ci)] = dual_val
-            end
-        end
+        _add_duals!(result, model, F, S, sense)
     end
     return result
+end
+
+# A function of its own: `F` and `S` are only known at run time, and here the
+# compiler has a version of the loop for each pair.
+function _add_duals!(result, model, ::Type{F}, ::Type{S}, sense) where {F,S}
+    constraints = MOI.get(model, MOI.ListOfConstraintIndices{F,S}())
+    duals = MOI.get(model, MOI.ConstraintDual(), constraints)
+    for (ci, dual) in zip(constraints, duals)
+        if !iszero(dual)
+            result[TaggedCI(ci)] = sense * dual
+        end
+    end
+    return nothing
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────
