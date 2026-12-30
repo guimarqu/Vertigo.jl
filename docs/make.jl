@@ -41,6 +41,7 @@ makedocs(;
             "generated/06_cuts.md",
             "generated/07_external_solutions.md",
             "generated/08_welcome_tour.md",
+            "generated/09_vehicle_routing.md",
         ],
         "Options" => "options.md",
         "Algorithms" => [

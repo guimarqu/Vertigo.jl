@@ -95,6 +95,13 @@ NodeInfo
 SeparatedCut
 ```
 
+A [ready-made separator](@ref "Ready-made separators") for vehicle routing:
+
+```@docs
+CVRPSEPSeparator
+Vertigo.CVRPSEPInequality
+```
+
 ## The output of a search
 
 JuMP reads the solution, the bound and the status. The rest, such as the

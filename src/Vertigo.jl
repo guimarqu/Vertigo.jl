@@ -32,6 +32,10 @@ using .Branching
 include("BranchCutPrice/BranchCutPrice.jl")
 using .BranchCutPrice
 
+# ── Ready-made cut separators ─────────────────────────────────────────────────
+include("Separators/Separators.jl")
+using .Separators
+
 # ── Decomposition Modeling Language ───────────────────────────────────────────
 include("DML/DML.jl")
 using .DML
@@ -107,6 +111,11 @@ public TreeSearchLoggerContext
 
 # Robust cut separation
 export SeparatedCut, CutFamily
+
+# Ready-made separators
+export CVRPSEPSeparator
+public CVRPSEPInequality
+public ROUNDED_CAPACITY, FRAMED_CAPACITY, STRENGTHENED_COMB, MULTISTAR
 
 # Node given to the cut separator and the primal heuristic
 public NodeInfo

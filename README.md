@@ -23,7 +23,7 @@ Write the model in [JuMP](https://github.com/jump-dev/JuMP.jl) as you would for 
 - **Custom pricing**: use a MIP solver, the bundled knapsack algorithm, or your own function
 - **Identical subproblems**: price interchangeable blocks only once
 - **Faster convergence**: dual smoothing and a subgradient warm start
-- **Robust cuts**: separate cuts on the original variables with a callback
+- **Robust cuts**: separate cuts on the original variables with a callback, or with the CVRPSEP library for vehicle routing
 - **Configurable search**: five node selection strategies, most-fractional or strong branching
 - **Primal heuristics**: restricted master IP, your own heuristic, or a known starting solution
 

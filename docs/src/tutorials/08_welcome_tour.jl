@@ -130,3 +130,5 @@ Markdown.parse(join(rows, "\n"))
 # - `log_level` and `cg_log_level` control the logs.
 #
 # Strong branching is another choice; see [Branching](@ref).
+#
+# Next, [vehicle routing with ready-made cuts](09_vehicle_routing.md).

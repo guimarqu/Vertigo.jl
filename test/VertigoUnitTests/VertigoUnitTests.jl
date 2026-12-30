@@ -8,6 +8,7 @@ using Test
 using Random
 using JuMP
 using HiGHS
+using CVRPSEP_jll
 using MathOptInterface
 const MOI = MathOptInterface
 
@@ -250,6 +251,7 @@ include("branchcutprice/test_rmp_heuristic.jl")
 include("branchcutprice/test_cut_separation.jl")
 include("branchcutprice/test_cut_family.jl")
 include("branchcutprice/test_external_solution.jl")
+include("separators/test_cvrpsep.jl")
 
 # DML
 include("dml/test_dml.jl")
@@ -312,6 +314,7 @@ function run()
     test_cut_separation()
     test_cut_family()
     test_external_solution()
+    test_cvrpsep()
     test_stabilization()
     test_reduced_costs()
     test_setup_reformulation()

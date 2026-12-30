@@ -8,6 +8,7 @@ using Test
 using Random
 using JuMP
 using HiGHS
+using CVRPSEP_jll
 using MathOptInterface
 using ZipFile
 const MOI = MathOptInterface
@@ -66,6 +67,7 @@ include("test_output_interface_e2e.jl")
 include("test_setup_variable_e2e.jl")
 include("test_knapsack_pricer_e2e.jl")
 include("test_oracle_pricer_e2e.jl")
+include("test_cvrpsep_e2e.jl")
 include("test_subgradient_e2e.jl")
 include("test_lot_sizing_e2e.jl")
 
@@ -100,6 +102,7 @@ function run()
     test_setup_variable_e2e()
     test_knapsack_pricer_e2e()
     test_oracle_pricer_e2e()
+    test_cvrpsep_e2e()
     test_subgradient_e2e()
     test_lot_sizing_e2e()
     test_optimizer_e2e()
