@@ -3,16 +3,14 @@
 # SPDX-License-Identifier: MIT
 
 """
-    _build_cut_saf(decomp, pool, master, cut, pure_master_coefficients)
+    _cut_column_terms(decomp, pool, master, coefficients)
 
-Build a `MOI.ScalarAffineFunction` for a robust cut over the
-columns currently in `pool` and the pure master variables. Each
-column's coefficient is the inner product of the cut's
-original-variable coefficients with the column's subproblem
-solution. A pure master variable keeps its coefficient in the cut, given by
-`pure_master_coefficients`.
+Return the terms of a robust cut on the columns currently in `pool`.
+Each column's coefficient is the inner product of the cut's
+original-variable `coefficients` with the column's subproblem
+solution.
 """
-function _build_cut_saf(decomp, pool, master, cut, pure_master_coefficients)
+function _cut_column_terms(decomp, pool, master, coefficients)
     terms = MOI.ScalarAffineTerm{Float64}[]
     for (col_var, rec) in columns(pool)
         MOI.is_valid(master, col_var) || continue
@@ -21,7 +19,7 @@ function _build_cut_saf(decomp, pool, master, cut, pure_master_coefficients)
         for (sp_var, val) in column_nonzero_entries(rec)
             ov = mapped_original_var(decomp, sp_id, sp_var)
             ov === nothing && continue
-            c = get(cut.coefficients, ov, 0.0)
+            c = get(coefficients, ov, 0.0)
             if !iszero(c)
                 coeff += c * val
             end
@@ -30,10 +28,17 @@ function _build_cut_saf(decomp, pool, master, cut, pure_master_coefficients)
             push!(terms, MOI.ScalarAffineTerm(coeff, col_var))
         end
     end
-    for (y_id, coeff) in pure_master_coefficients
-        push!(terms, MOI.ScalarAffineTerm(coeff, y_id))
-    end
-    return MOI.ScalarAffineFunction(terms, 0.0)
+    return terms
+end
+
+# The terms of a robust cut on the pure master variables, which keep their
+# coefficient in the cut.
+function _cut_pure_master_terms(decomp, coefficients)
+    return MOI.ScalarAffineTerm{Float64}[
+        MOI.ScalarAffineTerm(coefficients[orig_var], y.id)
+        for (orig_var, y) in mapped_pure_master_variables(decomp)
+        if !iszero(get(coefficients, orig_var, 0.0))
+    ]
 end
 
 """
@@ -45,19 +50,16 @@ it in the CG context.
 function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     ws = space.ws
     decomp = bp_decomp(ws)
-    pure_master_coefficients = Pair{MOI.VariableIndex,Float64}[
-        y.id => cut.coefficients[orig_var]
-        for (orig_var, y) in mapped_pure_master_variables(decomp)
-        if !iszero(get(cut.coefficients, orig_var, 0.0))
-    ]
-    saf = _build_cut_saf(
-        decomp, bp_pool(ws), space.backend, cut, pure_master_coefficients
+    column_terms = _cut_column_terms(
+        decomp, bp_pool(ws), space.backend, cut.coefficients
     )
+    pure_master_terms = _cut_pure_master_terms(decomp, cut.coefficients)
+    saf = MOI.ScalarAffineFunction(vcat(column_terms, pure_master_terms), 0.0)
     ci = MOI.add_constraint(space.backend, saf, cut.set)
     tagged = TaggedCI(ci)
     push!(
         bp_robust_cuts(ws),
-        ColGen.ActiveRobustCut(tagged, cut.coefficients, pure_master_coefficients)
+        ColGen.ActiveRobustCut(tagged, cut.coefficients, pure_master_terms)
     )
     return tagged
 end

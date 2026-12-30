@@ -90,13 +90,13 @@ A robust cut currently active in the master LP. Maps a MOI constraint
 to the original-variable coefficients of the cut.
 `X` is the original variable key type (matching `DWReformulation{X}`).
 
-`pure_master_coefficients` holds the coefficients on the pure master variables.
+`pure_master_terms` holds the terms of the cut on the pure master variables.
 Every dual bound needs them, and a cut can have thousands of other coefficients.
 """
 struct ActiveRobustCut{X}
     constraint_index::TaggedCI
     coefficients::Dict{X,Float64}
-    pure_master_coefficients::Vector{Pair{MOI.VariableIndex,Float64}}
+    pure_master_terms::Vector{MOI.ScalarAffineTerm{Float64}}
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────

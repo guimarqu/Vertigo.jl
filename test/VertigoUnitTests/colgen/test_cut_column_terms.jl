@@ -2,25 +2,23 @@
 # Author: Guillaume Marques <guillaume@nablarise.com>
 # SPDX-License-Identifier: MIT
 
-function test_build_cut_saf_empty_pool()
-    @testset "[build_cut_saf] empty pool" begin
+function test_cut_column_terms_empty_pool()
+    @testset "[cut_column_terms] empty pool" begin
         ws, refs = build_insert_columns_context()
         model = master_model(ws.decomp)
 
         cut_coeffs = Dict{Tuple{Int,Int},Float64}((1, 1) => 3.0)
-        cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
-        saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
+        terms = Vertigo.BranchCutPrice._cut_column_terms(
+            ws.decomp, ws.pool, model, cut_coeffs
         )
 
-        @test isempty(saf.terms)
-        @test saf.constant ≈ 0.0
+        @test isempty(terms)
     end
 end
 
-function test_build_cut_saf_single_column()
-    @testset "[build_cut_saf] single column" begin
+function test_cut_column_terms_single_column()
+    @testset "[cut_column_terms] single column" begin
         ws, refs = build_insert_columns_context()
         model = master_model(ws.decomp)
 
@@ -35,20 +33,19 @@ function test_build_cut_saf_single_column()
 
         # Cut on original var (1,1) with coeff 3.0
         cut_coeffs = Dict{Tuple{Int,Int},Float64}((1, 1) => 3.0)
-        cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
-        saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
+        terms = Vertigo.BranchCutPrice._cut_column_terms(
+            ws.decomp, ws.pool, model, cut_coeffs
         )
 
-        @test length(saf.terms) == 1
-        @test saf.terms[1].variable == col_var
-        @test saf.terms[1].coefficient ≈ 3.0
+        @test length(terms) == 1
+        @test terms[1].variable == col_var
+        @test terms[1].coefficient ≈ 3.0
     end
 end
 
-function test_build_cut_saf_two_columns()
-    @testset "[build_cut_saf] two columns" begin
+function test_cut_column_terms_two_columns()
+    @testset "[cut_column_terms] two columns" begin
         ws, refs = build_insert_columns_context()
         model = master_model(ws.decomp)
 
@@ -74,20 +71,19 @@ function test_build_cut_saf_two_columns()
         # col_a: z1→(1,1), no contribution
         # col_b: z2→(1,2), coeff = 5.0 * 2.0 = 10.0
         cut_coeffs = Dict{Tuple{Int,Int},Float64}((1, 2) => 5.0)
-        cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
-        saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
+        terms = Vertigo.BranchCutPrice._cut_column_terms(
+            ws.decomp, ws.pool, model, cut_coeffs
         )
 
-        @test length(saf.terms) == 1
-        @test saf.terms[1].variable == col_b
-        @test saf.terms[1].coefficient ≈ 10.0
+        @test length(terms) == 1
+        @test terms[1].variable == col_b
+        @test terms[1].coefficient ≈ 10.0
     end
 end
 
-function test_build_cut_saf_mixed_sp_vars()
-    @testset "[build_cut_saf] mixed SP variables" begin
+function test_cut_column_terms_mixed_sp_vars()
+    @testset "[cut_column_terms] mixed SP variables" begin
         ws, refs = build_insert_columns_context()
         model = master_model(ws.decomp)
 
@@ -106,20 +102,19 @@ function test_build_cut_saf_mixed_sp_vars()
         cut_coeffs = Dict{Tuple{Int,Int},Float64}(
             (1, 1) => 3.0, (1, 2) => 5.0
         )
-        cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
-        saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
+        terms = Vertigo.BranchCutPrice._cut_column_terms(
+            ws.decomp, ws.pool, model, cut_coeffs
         )
 
-        @test length(saf.terms) == 1
-        @test saf.terms[1].variable == col_var
-        @test saf.terms[1].coefficient ≈ 13.0
+        @test length(terms) == 1
+        @test terms[1].variable == col_var
+        @test terms[1].coefficient ≈ 13.0
     end
 end
 
-function test_build_cut_saf_skips_invalid_column()
-    @testset "[build_cut_saf] skips invalid column" begin
+function test_cut_column_terms_skips_invalid_column()
+    @testset "[cut_column_terms] skips invalid column" begin
         ws, refs = build_insert_columns_context()
         model = master_model(ws.decomp)
 
@@ -133,20 +128,19 @@ function test_build_cut_saf_skips_invalid_column()
         )
 
         cut_coeffs = Dict{Tuple{Int,Int},Float64}((1, 1) => 3.0)
-        cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
-        saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
+        terms = Vertigo.BranchCutPrice._cut_column_terms(
+            ws.decomp, ws.pool, model, cut_coeffs
         )
 
-        @test isempty(saf.terms)
+        @test isempty(terms)
     end
 end
 
-function test_build_cut_saf()
-    test_build_cut_saf_empty_pool()
-    test_build_cut_saf_single_column()
-    test_build_cut_saf_two_columns()
-    test_build_cut_saf_mixed_sp_vars()
-    test_build_cut_saf_skips_invalid_column()
+function test_cut_column_terms()
+    test_cut_column_terms_empty_pool()
+    test_cut_column_terms_single_column()
+    test_cut_column_terms_two_columns()
+    test_cut_column_terms_mixed_sp_vars()
+    test_cut_column_terms_skips_invalid_column()
 end

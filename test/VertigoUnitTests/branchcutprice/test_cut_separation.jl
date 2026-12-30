@@ -103,7 +103,7 @@ function test_cut_separation_pure_master_variable()
         _, y = only(Vertigo.Reformulation.mapped_pure_master_variables(decomp))
         @test only(row.terms) == MOI.ScalarAffineTerm(1.0, y.id)
         # The dual bound reads the coefficient of `w` here.
-        @test only(space.ws.robust_cuts).pure_master_coefficients == [y.id => 1.0]
+        @test only(space.ws.robust_cuts).pure_master_terms == row.terms
 
         @variable(Model(), other)
         unknown = SeparatedCut{VariableRef}(Dict(other => 1.0), MOI.GreaterThan(1.0))

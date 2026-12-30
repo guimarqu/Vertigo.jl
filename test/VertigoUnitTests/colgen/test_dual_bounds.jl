@@ -109,7 +109,7 @@ function test_colgen_dual_bound_pure_master_in_cut()
         )
         push!(ws.robust_cuts,
             Vertigo.ColGen.ActiveRobustCut(
-                TaggedCI(cut_row), Dict(orig_y => 2.0), [y_id => 2.0]
+                TaggedCI(cut_row), Dict(orig_y => 2.0), [MOI.ScalarAffineTerm(2.0, y_id)]
             ))
         duals = Dict{TaggedCI,Float64}(
             row => 2.0 for (row, _) in coupling_constraints(decomp)
