@@ -69,7 +69,7 @@ solution_summary(model)</code></pre><pre class="documenter-example-output"><code
 ├ Solution (result = 1)
 │ ├ primal_status        : FEASIBLE_POINT
 │ ├ dual_status          : NO_SOLUTION
-│ └ objective_value      : 4.46440e+02
+│ └ objective_value      : 4.45020e+02
 └ Work counters
   └ node_count         : 50</code></pre><p>The root bound is about 396.3. The search stops at the node limit, with a bound (<code>objective_bound</code>) still far from the optimum, 440.55. The master can open fractions of machines whose capacities, added up, hold the ten tasks; no single machine&#39;s pricing problem sees that the <em>open</em> machines together must hold them.</p><h2 id="The-cut"><a class="docs-heading-anchor" href="#The-cut">The cut</a><a id="The-cut-1"></a><a class="docs-heading-anchor-permalink" href="#The-cut" title="Permalink"></a></h2><p>Let <span>$W$</span> be the total weight of the tasks, and <span>$H$</span> the sets of machines whose capacities add up to at least <span>$W$</span>. Any integer solution opens one set of <span>$H$</span> (or more). So for every <span>$\psi \ge 0$</span> with <span>$\sum_k \psi_k h_k \ge 1$</span> for all <span>$h \in H$</span>, the inequality</p><p class="math-container">\[\sum_k \psi_k\, y_k \ge 1\]</p><p>is valid. Given the master&#39;s values <span>$\bar y$</span>, the most violated one solves the LP <span>$\min \psi^\top \bar y$</span> over those <span>$\psi$</span>; it is violated when its value is below 1. Here <span>$H$</span> is small enough to enumerate:</p><pre><code class="language-julia hljs">machines = eachindex(opening_data.capacity)
 total_weight = sum(opening_data.weight)
@@ -145,7 +145,7 @@ objective_bound(model)</code></pre><pre class="documenter-example-output"><code 
     println(rpad(name, 10), statistics.calls, &quot; calls, &quot;, statistics.cuts, &quot; cuts, bound +&quot;,
         round(statistics.root_bound_gain; digits = 1))
 end</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">cover     8 calls, 3 cuts, bound +5.2
-capacity  5 calls, 4 cuts, bound +38.9</code></pre><p>The LP brings most of the gain, and is called less often than alone: that is what the cover cuts are for, not the bound. To know whether a family is worth its time on your instances, solve them with and without it: see <a href="../../algorithms/cut_separation/#Statistics-of-the-families">Statistics of the families</a>.</p><p>The whole search, with both families:</p><pre><code class="language-julia hljs">model, decomposition = decompose()
+capacity  5 calls, 4 cuts, bound +38.9</code></pre><p>The LP brings most of the gain, and is called less often than alone, as the <a href="../../algorithms/cut_separation/#Example:-machines-that-must-hold-every-task">comparison</a> of the two families shows: that is what the cover cuts are for, not the bound. To know whether a family is worth its time on your instances, solve them with and without it: see <a href="../../algorithms/cut_separation/#Statistics-of-the-families">Statistics of the families</a>.</p><p>The whole search, with both families:</p><pre><code class="language-julia hljs">model, decomposition = decompose()
 solve!(model, decomposition, BranchCutPriceConfig(cut_families = cut_families(model)))
 solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
 ├ solver_name          : Vertigo
