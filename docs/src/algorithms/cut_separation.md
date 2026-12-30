@@ -159,7 +159,19 @@ below. Two rules then apply:
 
 For vehicle routing, [`CVRPSEPSeparator`](@ref) calls the
 [CVRPSEP](https://econ.au.dk/research/researcher-websites/jens-lysgaard/cvrpsep/)
-library of Jens Lysgaard, so you have no separation to write. It separates four inequalities:
+library of Jens Lysgaard, so you have no separation to write. The tutorial
+[Vehicle routing with ready-made cuts](../generated/09_vehicle_routing.md) solves a whole
+problem with it.
+
+The main inequality says that a set ``S`` of customers needs enough vehicles for its demand
+``d(S)``. Each one enters and leaves ``S``, so with ``Q`` the capacity and ``\delta(S)`` the edges
+with one end in ``S``:
+
+```math
+x(\delta(S)) \ge 2 \left\lceil \frac{d(S)}{Q} \right\rceil
+```
+
+It is the first of the four that the separator offers:
 
 | Inequality | Value |
 |:---|:---|

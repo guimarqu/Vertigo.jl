@@ -44,11 +44,29 @@ Inputs:
 
 Invalid data, or a missing `using CVRPSEP_jll`, throw an `ArgumentError`.
 
-```julia
-using CVRPSEP_jll
+# Examples
 
-edge_of = Dict(x[k, a] => a for k in vehicles, a in arcs)
-CutFamily(:capacity, CVRPSEPSeparator(Vertigo.ROUNDED_CAPACITY, edge_of, demand, Q))
+A route that carries 12 with a capacity of 10: the two customers need two
+vehicles, so four edges.
+
+```jldoctest
+julia> using CVRPSEP_jll
+
+julia> edge_of = Dict(:out => (1, 2), :between => (2, 3), :back => (3, 1));
+
+julia> separator = CVRPSEPSeparator(Vertigo.ROUNDED_CAPACITY, edge_of, [0, 6, 6], 10);
+
+julia> route = Dict(:out => 1.0, :between => 1.0, :back => 1.0);
+
+julia> cut = only(separator(route, Vertigo.NodeInfo{Symbol}(0, 1, [])));
+
+julia> sort(collect(cut.coefficients))
+2-element Vector{Pair{Symbol, Float64}}:
+ :back => 1.0
+  :out => 1.0
+
+julia> cut.set
+MathOptInterface.GreaterThan{Float64}(4.0)
 ```
 """
 struct CVRPSEPSeparator{X}
