@@ -11,7 +11,7 @@ function test_build_cut_saf_empty_pool()
         cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
         saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut
+            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
         )
 
         @test isempty(saf.terms)
@@ -38,7 +38,7 @@ function test_build_cut_saf_single_column()
         cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
         saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut
+            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
         )
 
         @test length(saf.terms) == 1
@@ -77,7 +77,7 @@ function test_build_cut_saf_two_columns()
         cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
         saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut
+            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
         )
 
         @test length(saf.terms) == 1
@@ -109,7 +109,7 @@ function test_build_cut_saf_mixed_sp_vars()
         cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
         saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut
+            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
         )
 
         @test length(saf.terms) == 1
@@ -136,7 +136,7 @@ function test_build_cut_saf_skips_invalid_column()
         cut = SeparatedCut(cut_coeffs, MOI.LessThan(1.0))
 
         saf = Vertigo.BranchCutPrice._build_cut_saf(
-            ws.decomp, ws.pool, model, cut
+            ws.decomp, ws.pool, model, cut, Pair{MOI.VariableIndex,Float64}[]
         )
 
         @test isempty(saf.terms)

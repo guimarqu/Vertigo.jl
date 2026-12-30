@@ -3,15 +3,16 @@
 # SPDX-License-Identifier: MIT
 
 """
-    _build_cut_saf(decomp, pool, master, cut)
+    _build_cut_saf(decomp, pool, master, cut, pure_master_coefficients)
 
 Build a `MOI.ScalarAffineFunction` for a robust cut over the
 columns currently in `pool` and the pure master variables. Each
 column's coefficient is the inner product of the cut's
 original-variable coefficients with the column's subproblem
-solution. A pure master variable keeps its coefficient in the cut.
+solution. A pure master variable keeps its coefficient in the cut, given by
+`pure_master_coefficients`.
 """
-function _build_cut_saf(decomp, pool, master, cut)
+function _build_cut_saf(decomp, pool, master, cut, pure_master_coefficients)
     terms = MOI.ScalarAffineTerm{Float64}[]
     for (col_var, rec) in columns(pool)
         MOI.is_valid(master, col_var) || continue
@@ -29,11 +30,8 @@ function _build_cut_saf(decomp, pool, master, cut)
             push!(terms, MOI.ScalarAffineTerm(coeff, col_var))
         end
     end
-    for (orig_var, y) in mapped_pure_master_variables(decomp)
-        coeff = get(cut.coefficients, orig_var, 0.0)
-        if !iszero(coeff)
-            push!(terms, MOI.ScalarAffineTerm(coeff, y.id))
-        end
+    for (y_id, coeff) in pure_master_coefficients
+        push!(terms, MOI.ScalarAffineTerm(coeff, y_id))
     end
     return MOI.ScalarAffineFunction(terms, 0.0)
 end
@@ -46,14 +44,20 @@ it in the CG context.
 """
 function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     ws = space.ws
+    decomp = bp_decomp(ws)
+    pure_master_coefficients = Pair{MOI.VariableIndex,Float64}[
+        y.id => cut.coefficients[orig_var]
+        for (orig_var, y) in mapped_pure_master_variables(decomp)
+        if !iszero(get(cut.coefficients, orig_var, 0.0))
+    ]
     saf = _build_cut_saf(
-        bp_decomp(ws), bp_pool(ws), space.backend, cut
+        decomp, bp_pool(ws), space.backend, cut, pure_master_coefficients
     )
     ci = MOI.add_constraint(space.backend, saf, cut.set)
     tagged = TaggedCI(ci)
     push!(
         bp_robust_cuts(ws),
-        ColGen.ActiveRobustCut(bp_decomp(ws), tagged, cut.coefficients)
+        ColGen.ActiveRobustCut(tagged, cut.coefficients, pure_master_coefficients)
     )
     return tagged
 end

@@ -84,7 +84,7 @@ end
 # ────────────────────────────────────────────────────────────────────────────────────────
 
 """
-    ActiveRobustCut(decomp, constraint_index, coefficients)
+    ActiveRobustCut{X}
 
 A robust cut currently active in the master LP. Maps a MOI constraint
 to the original-variable coefficients of the cut.
@@ -97,17 +97,6 @@ struct ActiveRobustCut{X}
     constraint_index::TaggedCI
     coefficients::Dict{X,Float64}
     pure_master_coefficients::Vector{Pair{MOI.VariableIndex,Float64}}
-end
-
-function ActiveRobustCut(decomp, constraint_index, coefficients)
-    pure_master_coefficients = Pair{MOI.VariableIndex,Float64}[]
-    for (orig_var, coefficient) in coefficients
-        y_id = mapped_pure_master_var(decomp, orig_var)
-        if !isnothing(y_id)
-            push!(pure_master_coefficients, y_id => coefficient)
-        end
-    end
-    return ActiveRobustCut(constraint_index, coefficients, pure_master_coefficients)
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────
