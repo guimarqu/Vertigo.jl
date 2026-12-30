@@ -152,27 +152,49 @@ statistics = optimizer.output.cut_statistics[:capacity]
 (nodes = optimizer.output.nodes_explored, cuts = statistics.cuts,
     bound_gain = round(statistics.root_bound_gain; digits = 2))
 
-# The value of ``x`` is the sum over the vehicles, so it gives the arcs of all the
-# routes. Follow them from the depot:
+# ## The routes
+#
+# `value(x[k, a])` throws, because the block stands for several vehicles. The routes are
+# in the columns of the best solution, as in
+# [the solution of each copy](03_identical_machines.md#The-solution-of-each-copy). Take
+# the arcs of each column, and follow them from the depot:
 
-function read_routes(model)
-    x = model[:x]
-    used = [a for a in arcs if sum(value(x[k, a]) for k in axes(x, 1)) > 0.5]
-    next = Dict(i => j for (i, j) in used if i != 1)
-    return map([j for (i, j) in used if i == 1]) do first_customer
-        route = [first_customer]
-        while next[last(route)] != 1
-            push!(route, next[last(route)])
-        end
-        return route
+using Vertigo.Branching: bp_pool
+using Vertigo.Reformulation: mapped_original_var
+
+function follow(used_arcs)
+    next = Dict(used_arcs)
+    route = [next[1]]
+    while next[last(route)] != 1
+        push!(route, next[last(route)])
     end
+    return route
 end
-routes = read_routes(model)
+
+function read_routes(model, decomposition, optimizer)
+    x = model[:x]
+    arc_of = Dict(x[k, a] => a for k in axes(x, 1) for a in arcs)
+    pool_columns = columns(bp_pool(optimizer.workspace.ws))
+    routes = Vector{Int}[]
+    for (column_variable, nb_vehicles) in optimizer.output.incumbent.non_zero_integral
+        column = pool_columns[column_variable]
+        used_arcs = [
+            arc_of[mapped_original_var(decomposition, column_sp_id(column), variable)]
+            for (variable, value) in column_nonzero_entries(column) if value > 0.5
+        ]
+        append!(routes, fill(follow(used_arcs), nb_vehicles))
+    end
+    return routes
+end
+routes = read_routes(model, decomposition, optimizer)
 @assert sort(reduce(vcat, routes)) == customers #hide
 @assert all(route -> sum(demand[route]) <= capacity, routes) #hide
 @assert sum(distance(a) for route in routes for a in arcs_of(route)) == 47 #hide
 routes
 
+# Two vehicles are used. `bp_pool`, `mapped_original_var` and the fields of the optimizer
+# are internal, and may change.
+#
 # ## On your own model
 #
 # - The cuts are valid when there is one depot, when each customer is visited **exactly
