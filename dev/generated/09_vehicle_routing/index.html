@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="referrer" content="no-referrer"/><title>Vehicle routing with ready-made cuts · Vertigo.jl</title><meta name="title" content="Vehicle routing with ready-made cuts · Vertigo.jl"/><meta property="og:title" content="Vehicle routing with ready-made cuts · Vertigo.jl"/><meta property="twitter:title" content="Vehicle routing with ready-made cuts · Vertigo.jl"/><meta name="description" content="Documentation for Vertigo.jl."/><meta property="og:description" content="Documentation for Vertigo.jl."/><meta property="twitter:description" content="Documentation for Vertigo.jl."/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.63.2/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script></head><body><div id="documenter"><nav class="docs-sidebar"><div class="docs-package-name"><span class="docs-autofit"><a href="../../">Vertigo.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><a class="tocitem" href="../../installation/">Installation</a></li><li><a class="tocitem" href="../../quickstart/">Quickstart</a></li><li><span class="tocitem">Tutorials</span><ul><li><a class="tocitem" href="../01_column_generation/">Solving a decomposition by column generation</a></li><li><a class="tocitem" href="../02_branch_and_price/">Proving the integer optimum with branch-and-price</a></li><li><a class="tocitem" href="../03_identical_machines/">Identical machines and opening costs</a></li><li><a class="tocitem" href="../04_pure_master_variables/">Variables outside the blocks: outsourcing tasks</a></li><li><a class="tocitem" href="../05_custom_pricer/">Pricing with your own algorithm</a></li><li><a class="tocitem" href="../06_cuts/">Cuts on the original variables</a></li><li><a class="tocitem" href="../07_external_solutions/">Starting from known solutions</a></li><li><a class="tocitem" href="../08_welcome_tour/">A tour of the advanced features</a></li><li class="is-active"><a class="tocitem" href>Vehicle routing with ready-made cuts</a><ul class="internal"><li><a class="tocitem" href="#The-problem"><span>The problem</span></a></li><li><a class="tocitem" href="#The-decomposition"><span>The decomposition</span></a></li><li><a class="tocitem" href="#The-bound-without-cuts"><span>The bound without cuts</span></a></li><li><a class="tocitem" href="#The-cuts"><span>The cuts</span></a></li><li><a class="tocitem" href="#The-routes"><span>The routes</span></a></li><li><a class="tocitem" href="#On-your-own-model"><span>On your own model</span></a></li></ul></li></ul></li><li><a class="tocitem" href="../../options/">Options</a></li><li><span class="tocitem">Algorithms</span><ul><li><a class="tocitem" href="../../algorithms/column_generation/">Column generation</a></li><li><a class="tocitem" href="../../algorithms/smoothing/">Dual smoothing</a></li><li><a class="tocitem" href="../../algorithms/subgradient/">Subgradient warm start</a></li><li><a class="tocitem" href="../../algorithms/branch_cut_price/">Branch-cut-and-price</a></li><li><a class="tocitem" href="../../algorithms/cut_separation/">Cut separation</a></li><li><a class="tocitem" href="../../algorithms/branching/">Branching</a></li><li><a class="tocitem" href="../../algorithms/primal_heuristics/">Primal heuristics</a></li></ul></li><li><span class="tocitem">Developer manual</span><ul><li><a class="tocitem" href="../../developers/concepts/">Concepts</a></li><li><a class="tocitem" href="../../developers/recipes/">Recipes</a></li></ul></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Tutorials</a></li><li class="is-active"><a href>Vehicle routing with ready-made cuts</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Vehicle routing with ready-made cuts</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/guimarqu/Vertigo.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Vehicle-routing-with-ready-made-cuts"><a class="docs-heading-anchor" href="#Vehicle-routing-with-ready-made-cuts">Vehicle routing with ready-made cuts</a><a id="Vehicle-routing-with-ready-made-cuts-1"></a><a class="docs-heading-anchor-permalink" href="#Vehicle-routing-with-ready-made-cuts" title="Permalink"></a></h1><p>Vertigo gives you cuts for vehicle routing: the inequalities of the CVRPSEP library, with <a href="../../options/#Vertigo.Separators.CVRPSEPSeparator"><code>CVRPSEPSeparator</code></a>. This tutorial solves a small problem without them, then with them. It assumes the tutorials on <a href="../03_identical_machines/">identical machines</a>, <a href="../05_custom_pricer/">pricing</a> and <a href="../06_cuts/">cuts</a>.</p><p>The library is in a package of its own, <code>CVRPSEP_jll</code>, to install once with <code>Pkg.add(&quot;CVRPSEP_jll&quot;)</code>. Loading it makes the separator available:</p><pre><code class="language-julia hljs">using JuMP, HiGHS, Vertigo
+using CVRPSEP_jll</code></pre><h2 id="The-problem"><a class="docs-heading-anchor" href="#The-problem">The problem</a><a id="The-problem-1"></a><a class="docs-heading-anchor-permalink" href="#The-problem" title="Permalink"></a></h2><p>Identical vehicles of capacity <span>$Q$</span> start from a depot, visit customers and come back. Each customer <span>$i$</span> has a demand <span>$d_i$</span> and is visited exactly once. With <span>$x_{ka} = 1$</span> when vehicle <span>$k$</span> uses arc <span>$a$</span>, the total distance is minimal:</p><p class="math-container">\[\begin{aligned}
+\min\ &amp; \sum_{k, a} c_a\, x_{ka} \\
+\text{s.t.}\ &amp; \sum_k \sum_{a \text{ enters } i} x_{ka} = 1 &amp;&amp; \text{for each customer } i \\
+&amp; \text{the arcs of vehicle } k \text{ form a route of load at most } Q &amp;&amp; \text{for each vehicle } k \\
+&amp; x \text{ binary}
+\end{aligned}\]</p><p>Six customers; vertex 1 is the depot. The distances are Euclidean, rounded:</p><pre><code class="language-julia hljs">coordinates = [(6, 5), (3, 5), (0, 0), (12, 9), (12, 1), (8, 0), (9, 6)]
+demand = [0, 5, 2, 3, 3, 4, 2]
+capacity = 10
+customers = 2:7
+arcs = [(i, j) for i in 1:7 for j in 1:7 if i != j]
+distance((i, j)) = round(hypot((coordinates[i] .- coordinates[j])...))</code></pre><h2 id="The-decomposition"><a class="docs-heading-anchor" href="#The-decomposition">The decomposition</a><a id="The-decomposition-1"></a><a class="docs-heading-anchor-permalink" href="#The-decomposition" title="Permalink"></a></h2><p>A block is a vehicle, and a column is a route. The vehicles are identical, so one block stands for all of them. The pricing function below builds the routes: the model does not need to describe them, and only has the constraint of the master.</p><pre><code class="language-julia hljs">function routing_model()
+    vehicle = identical(:vehicles, length(customers))
+    model = Model()
+    @variable(model, x[k in vehicle, a in arcs], Bin)
+    @constraint(model, visit[i in customers],
+        sum(x[k, a] for k in vehicle, a in arcs if a[2] == i) == 1)
+    @objective(model, Min, sum(distance(a) * x[k, a] for k in vehicle, a in arcs))
+    return model
+end</code></pre><p>With six customers, every route can be listed. Pricing is then a search in this list; a real problem needs a shortest path algorithm with resource constraints.</p><pre><code class="language-julia hljs">function all_routes()
+    routes = Vector{Int}[]
+    to_extend = [[i] for i in customers]
+    while !isempty(to_extend)
+        route = pop!(to_extend)
+        push!(routes, route)
+        for i in setdiff(customers, route)
+            if sum(demand[route]) + demand[i] &lt;= capacity
+                push!(to_extend, [route; i])
+            end
+        end
+    end
+    return routes
+end
+
+arcs_of(route) = collect(zip([1; route], [route; 1]))
+columns_of_routes = [Float64.(in.(arcs, Ref(arcs_of(route)))) for route in all_routes()]
+length(columns_of_routes)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">150</code></pre><p>The function returns the route of least reduced cost:</p><pre><code class="language-julia hljs">function cheapest_route(query)
+    reduced_cost(column) = sum(query.costs .* column)
+    best = argmin(reduced_cost, columns_of_routes)
+    return OracleAnswer([best], reduced_cost(best))
+end
+
+function decompose()
+    model = routing_model()
+    x = model[:x]
+    decomposition, _ = @dantzig_wolfe model begin
+        x[k, _] =&gt; subproblem(k)
+        visit[_] =&gt; master()
+    end
+    variables = [x[k, a] for k in axes(x, 1) for a in arcs]
+    set_pricer!(cheapest_route, decomposition, variables)
+    return model, decomposition
+end
+
+function solve!(model, decomposition, config)
+    optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+    set_optimizer(model, optimizer)
+    optimize!(model)
+    return optimizer
+end</code></pre><h2 id="The-bound-without-cuts"><a class="docs-heading-anchor" href="#The-bound-without-cuts">The bound without cuts</a><a id="The-bound-without-cuts-1"></a><a class="docs-heading-anchor-permalink" href="#The-bound-without-cuts" title="Permalink"></a></h2><pre><code class="language-julia hljs">model, decomposition = decompose()
+solve!(model, decomposition, BranchCutPriceConfig(node_limit = 1, rmp_heuristic = false))
+objective_bound(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">45.0</code></pre><p>The optimum is 47, so the search has to branch.</p><h2 id="The-cuts"><a class="docs-heading-anchor" href="#The-cuts">The cuts</a><a id="The-cuts-1"></a><a class="docs-heading-anchor-permalink" href="#The-cuts" title="Permalink"></a></h2><p>Take a set <span>$S$</span> of customers. Their demand needs at least <span>$\lceil d(S) / Q \rceil$</span> vehicles, and each one enters <span>$S$</span> and leaves it. With <span>$\delta(S)$</span> the edges that have one end in <span>$S$</span>, this is the <strong>rounded capacity inequality</strong>:</p><p class="math-container">\[\sum_k x_k(\delta(S)) \ge 2 \left\lceil \frac{d(S)}{Q} \right\rceil\]</p><p>The master can break it, because it can use half of a route. The separator looks for the sets <span>$S$</span> where it does. It needs the edge of each variable, the demands and the capacity. The two directions of an edge count together, and the separator adds them up:</p><pre><code class="language-julia hljs">function capacity_cuts(model)
+    x = model[:x]
+    edge_of = Dict(x[k, a] =&gt; a for k in axes(x, 1) for a in arcs)
+    return CutFamily(:capacity,
+        CVRPSEPSeparator(Vertigo.ROUNDED_CAPACITY, edge_of, demand, capacity))
+end
+
+model, decomposition = decompose()
+optimizer = solve!(model, decomposition,
+    BranchCutPriceConfig(cut_families = [capacity_cuts(model)]))
+solution_summary(model)</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">solution_summary(; result = 1, verbose = false)
+├ solver_name          : Vertigo
+├ Termination
+│ ├ termination_status : OPTIMAL
+│ ├ result_count       : 1
+│ ├ raw_status         : OPTIMAL
+│ └ objective_bound    : 4.70000e+01
+├ Solution (result = 1)
+│ ├ primal_status        : FEASIBLE_POINT
+│ ├ dual_status          : NO_SOLUTION
+│ └ objective_value      : 4.70000e+01
+└ Work counters
+  └ node_count         : 1</code></pre><p>The cuts close the gap, and the search ends at the root:</p><pre><code class="language-julia hljs">statistics = optimizer.output.cut_statistics[:capacity]
+(nodes = optimizer.output.nodes_explored, cuts = statistics.cuts,
+    bound_gain = round(statistics.root_bound_gain; digits = 2))</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">(nodes = 1, cuts = 1, bound_gain = 2.0)</code></pre><h2 id="The-routes"><a class="docs-heading-anchor" href="#The-routes">The routes</a><a id="The-routes-1"></a><a class="docs-heading-anchor-permalink" href="#The-routes" title="Permalink"></a></h2><p><code>value(x[k, a])</code> throws, because the block stands for several vehicles. The routes are in the columns of the best solution, as in <a href="../03_identical_machines/#The-solution-of-each-copy">the solution of each copy</a>. Take the arcs of each column, and follow them from the depot:</p><pre><code class="language-julia hljs">using Vertigo.Branching: bp_pool
+using Vertigo.Reformulation: mapped_original_var
+
+function follow(used_arcs)
+    next = Dict(used_arcs)
+    route = [next[1]]
+    while next[last(route)] != 1
+        push!(route, next[last(route)])
+    end
+    return route
+end
+
+function read_routes(model, decomposition, optimizer)
+    x = model[:x]
+    arc_of = Dict(x[k, a] =&gt; a for k in axes(x, 1) for a in arcs)
+    pool_columns = columns(bp_pool(optimizer.workspace.ws))
+    routes = Vector{Int}[]
+    for (column_variable, nb_vehicles) in optimizer.output.incumbent.non_zero_integral
+        column = pool_columns[column_variable]
+        used_arcs = [
+            arc_of[mapped_original_var(decomposition, column_sp_id(column), variable)]
+            for (variable, value) in column_nonzero_entries(column) if value &gt; 0.5
+        ]
+        append!(routes, fill(follow(used_arcs), nb_vehicles))
+    end
+    return routes
+end
+routes = read_routes(model, decomposition, optimizer)
+routes</code></pre><pre class="documenter-example-output"><code class="nohighlight hljs ansi">2-element Vector{Vector{Int64}}:
+ [7, 4, 2]
+ [5, 6, 3]</code></pre><p>Two vehicles are used. <code>bp_pool</code>, <code>mapped_original_var</code> and the fields of the optimizer are internal, and may change.</p><h2 id="On-your-own-model"><a class="docs-heading-anchor" href="#On-your-own-model">On your own model</a><a id="On-your-own-model-1"></a><a class="docs-heading-anchor-permalink" href="#On-your-own-model" title="Permalink"></a></h2><ul><li>The cuts are valid when there is one depot, when each customer is visited <strong>exactly once</strong>, and when a route carries at most <span>$Q$</span>. Vertigo does not check it. Other constraints on the routes, such as time windows, do not matter.</li><li>The demands and the capacity are integers. Scale them if they are not.</li><li>If the depot is not vertex 1, pass <code>depot</code>.</li><li>Three other inequalities are available, each in a family of its own: see <a href="../../algorithms/cut_separation/#Ready-made-separators">Ready-made separators</a>, which also says when to add them.</li></ul><hr/><p><em>This page was generated using <a href="https://github.com/fredrikekre/Literate.jl">Literate.jl</a>.</em></p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../08_welcome_tour/">« A tour of the advanced features</a><a class="docs-footer-nextpage" href="../../options/">Options »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.20.0 on <span class="colophon-date" title="Wednesday 30 December 2026 21:37">Wednesday 30 December 2026</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>

@@ -258,4 +258,7 @@ solution_summary(model)
 # only at the node where it is found. How the rounds alternate with column
 # generation, and when they stop, is on [Cut separation](@ref).
 #
+# For vehicle routing, the separators are already written: see
+# [Vehicle routing with ready-made cuts](09_vehicle_routing.md).
+#
 # Next, [starting from known solutions](07_external_solutions.md).
