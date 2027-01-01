@@ -22,14 +22,38 @@ struct SeparatedCut{X}
 end
 
 """
+    NonRobustCut(cut, set)
+
+A cut whose coefficient depends on a whole solution of a subproblem, and not on
+its variables one by one. A separator returns it like a [`SeparatedCut`](@ref).
+
+Fields:
+- `cut`: an object of a type of yours, which the pricer receives as it is. It
+  must not change afterwards
+- `set`: an `MOI.LessThan`, `MOI.GreaterThan` or `MOI.EqualTo`
+
+[`non_robust_cut_coefficient`](@ref) gives the coefficients. The
+`CutFamily` declares the type of `cut` as its `cut_type`.
+"""
+struct NonRobustCut{C}
+    cut::C
+    set::Union{
+        MOI.LessThan{Float64},
+        MOI.GreaterThan{Float64},
+        MOI.EqualTo{Float64}
+    }
+end
+
+"""
     non_robust_cut_coefficient(cut, view) -> Real
 
-Return the coefficient of a column in `cut`, a non-robust cut of a type of yours.
+Return the coefficient of a column in `cut`, the object of a
+[`NonRobustCut`](@ref).
 
 Inputs:
 - `cut`: an object of your type
-- `view`: what `column_repr_for_non_robust_cut` returned for the column and the
-  type of `cut`
+- `view`: what `Vertigo.column_repr_for_non_robust_cut` returned for the
+  column and the type of `cut`
 
 Define one method for each type of cut. The coefficient of an empty column must
 be 0.

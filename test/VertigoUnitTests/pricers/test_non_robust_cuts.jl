@@ -5,7 +5,8 @@
 using Vertigo.ColGen: ActiveNonRobustCut, declare_cut_type!, compute_reduced_costs!,
     update_reduced_costs!, column_reduced_cost, _insert_column!, check_misprice,
     _lagrangian_subgradient, setup_reformulation!
-using Vertigo.Pricers: active_cuts
+using Vertigo: active_cuts
+using Vertigo.BranchCutPrice: _add_cut!, _new_violated_cuts, _separated_point, _violation
 
 # 1 for a solution with two of the items or more: `floor(number of items / 2)`.
 struct _PairCut
@@ -239,6 +240,53 @@ function test_non_robust_cuts_errors()
     end
 end
 
+# A search on the master with three columns of subproblem 1: items {1, 2},
+# {1, 3} and {3}.
+function _space_with_columns()
+    decomp, sp_map, x, _ = _oracle_instance()
+    sets = [_ItemSet([1, 2]), _ItemSet([1, 3]), _ItemSet([3])]
+    set_pricer!(query -> OracleAnswer(sets, -Inf), decomp, [x[1, j] for j in 1:3])
+    set_pricer!(query -> OracleAnswer([], 0.0), decomp, [x[2, j] for j in 1:3])
+    family = CutFamily(:pairs, (_, _) -> []; cut_type = _PairCut)
+    space = BranchCutPriceWorkspace(decomp, BranchCutPriceConfig(cut_families = [family]))
+    instance = (; ws = space.ws, sp_id = sp_map[1], rows = [])
+    columns = map(_price_with_cuts(instance, _cut_duals(instance, 2.0, ())).primal_sols) do column
+        _insert_column!(space.ws, Phase0(), column)
+    end
+    foreach(set -> empty!(set.calls), sets)
+    return space, columns, sets
+end
+
+function test_non_robust_cuts_separation()
+    @testset "[non_robust_cuts] a cut reads its coefficients from the pool" begin
+        space, (a, b, c), sets = _space_with_columns()
+        # Deleted from the master, but still in the pool.
+        MOI.delete(space.backend, b)
+        row = _add_cut!(space, NonRobustCut(_PairCut([1, 2, 3]), MOI.LessThan(1.0)))
+        f = with_typed_ci(ci -> MOI.get(space.backend, MOI.ConstraintFunction(), ci), row)
+        @test f.terms == [MOI.ScalarAffineTerm(1.0, a)]
+        # The solutions of the pricer are not read again.
+        @test all(set -> isempty(set.calls), sets)
+        @test only(space.ws.non_robust_cuts[_PairCut]).constraint_index == row
+    end
+
+    @testset "[non_robust_cuts] violation over the columns used" begin
+        space, (a, b, c), _ = _space_with_columns()
+        point = _separated_point(space, Dict(a => 0.75, b => 0.75, c => 0.25))
+        cut(items, rhs) = NonRobustCut(_PairCut(items), MOI.LessThan(rhs))
+        # Coefficients (1, 1, 0): activity 1.5, norm √2.
+        @test _violation(space, cut([1, 2, 3], 1.0), point) ≈ 0.5 / sqrt(2) atol=1e-10
+        @test _violation(space, cut([1, 2, 3], 1.5), point) ≈ 0.0 atol=1e-10
+        # Coefficients (1, 0, 0): activity 0.75, norm 1.
+        @test _violation(space, cut([1, 2], 0.25), point) ≈ 0.5 atol=1e-10
+        # Without coefficients, 0 <= -1 is violated by 1.
+        @test _violation(space, cut([2, 3], -1.0), point) ≈ 1.0 atol=1e-10
+
+        cuts = [cut([1, 2, 3], 1.5), cut([1, 2, 3], 1.0), cut([1, 2], 0.25)]
+        @test _new_violated_cuts(space, cuts, point) == cuts[[3, 2]]
+    end
+end
+
 function test_non_robust_cuts_pricing()
     test_non_robust_cuts_query()
     test_non_robust_cuts_value()
@@ -246,4 +294,5 @@ function test_non_robust_cuts_pricing()
     test_non_robust_cuts_stabilization()
     test_non_robust_cuts_artificial_vars()
     test_non_robust_cuts_errors()
+    test_non_robust_cuts_separation()
 end

@@ -97,10 +97,17 @@ domain/cut trackers on the master. The columns of `config.initial_solution`
 are added to the master, and it becomes the incumbent.
 
 A decomposition serves a single workspace: an `ArgumentError` is thrown if
-`decomp` already has one.
+`decomp` already has one. Another one is thrown if a cut family has a `cut_type`
+and a subproblem is not priced by a function.
 """
 function BranchCutPriceWorkspace(decomp, config::BranchCutPriceConfig)
+    cut_types = _declared_cut_types(config.cut_families)
+    # Before the workspace claims the decomposition, which can then be corrected.
+    _check_pricers(decomp, cut_types)
     inner = ColGen.ColGenWorkspace(decomp, config.colgen)
+    for cut_type in cut_types
+        ColGen.declare_cut_type!(inner, cut_type)
+    end
     ColGen.deduce_integer_objective!(inner, config.colgen)
     cg_ws = config.cg_log_level > 0 ?
         ColGen.ColGenLoggerWorkspace(inner; log_level=config.cg_log_level) :

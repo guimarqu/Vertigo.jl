@@ -15,6 +15,9 @@ function test_cut_family_settings()
         @test_throws "max_cuts_per_round" CutFamily(
             :a, _no_cut; max_cuts_per_round = 0
         )
+        # A vector of an abstract type would make the pricer slow.
+        @test_throws "concrete type, got Integer" CutFamily(:a, _no_cut; cut_type = Integer)
+        @test_throws "concrete type, got Vector" CutFamily(:a, _no_cut; cut_type = Vector)
         a = CutFamily(:a, _no_cut)
         @test_throws "same name" BranchCutPriceConfig(cut_families = [a, a])
         @test_throws "not both" BranchCutPriceConfig(separator = _no_cut, cut_families = [a])

@@ -100,6 +100,16 @@ function _record_cut_view!(pool, col_var, cut_type, view::V) where {V}
 end
 
 """
+    cut_views_of_type(pool, CutType)
+
+Iterate over the dictionaries from a column to its view for the non-robust cuts
+of type `CutType`: one dictionary per type of view.
+"""
+function cut_views_of_type(pool::ColumnPool, cut_type)
+    return (views for ((C, _), views) in pool.cut_views if C === cut_type)
+end
+
+"""
     get_column_solution(pool, col_var) -> _SpSolution or nothing
 
 Return the subproblem solution associated with `col_var`, or `nothing`.

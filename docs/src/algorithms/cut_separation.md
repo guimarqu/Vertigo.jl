@@ -7,14 +7,15 @@ CurrentModule = Vertigo
 The master LP bound can be weak when the decomposition loses a relation
 between blocks: each machine is priced on its own, so nothing tells the
 master that the open machines must, together, hold every task. A cut states
-such a relation as an inequality on your original variables. Vertigo asks
+such a relation, most often as an inequality on your original variables. Vertigo asks
 your separator for cuts that the current master solution violates, adds
 them to the master, and runs column generation again, which raises the
 bound. This is the cut part of
 [branch-cut-and-price](@ref "Branch-cut-and-price").
 
 With the notation of the [home page](@ref "The problem it solves"): a cut is
-an inequality on the original variables ``x`` and ``y``, never on the
+an inequality on the original variables ``x`` and ``y``. The
+[non-robust cuts](@ref "Non-robust cuts") are the exception: they are on the
 columns ``\lambda``.
 
 ```@setup cuts
@@ -73,7 +74,7 @@ Two arguments, `separator(values, node)`:
 
 A vector of cuts, each a `SeparatedCut`: a dictionary from your
 variables to coefficients, and an `MOI.GreaterThan`, `MOI.LessThan` or
-`MOI.EqualTo` set. An empty vector says that no cut is violated. Pass the
+`MOI.EqualTo` set, or a [`NonRobustCut`](@ref "Non-robust cuts"). An empty vector says that no cut is violated. Pass the
 function as `separator` in [`BranchCutPriceConfig`](@ref), or several of them as
 [families](@ref "Families and levels").
 
@@ -154,6 +155,166 @@ below. Two rules then apply:
 - The state belongs to one model, because it holds its variables. Build a new
   separator for each model: a cut on the variables of another one throws an
   `ArgumentError`
+
+## Non-robust cuts
+
+Some strong cuts are not linear in your variables. Take three customers, at most two
+per route, and a cost of 1 per route. The master LP uses each of the three pairs
+at 1/2, for a cost of 1.5. But two routes cannot both serve two of the three
+customers, each of which is visited once. So the sum over the routes is at most 1,
+when each one counts for
+
+```math
+\left\lfloor \tfrac{1}{2}\, (\text{number of customers of } S \text{ it visits}) \right\rfloor,
+\qquad S = \{1, 2, 3\}
+```
+
+This is a *subset-row* cut. Its coefficient depends on the whole route, so no cost of a
+variable can hold its dual: the pricing function has to know the cut. Such cuts are
+called *non-robust*.
+
+!!! warning "The pricing gets harder"
+    Each cut adds work to your pricing function, and a mistake in it can give a wrong
+    bound. Use robust cuts first.
+
+### The cut
+
+It is an object of a type of yours, with one method for its coefficient:
+
+```@example cuts
+struct SubsetRow
+    customers::NTuple{3,Int}        # the set S
+end
+
+function Vertigo.non_robust_cut_coefficient(cut::SubsetRow, visits)
+    return sum(Int(visits[c]) for c in cut.customers) ÷ 2
+end
+```
+
+Here, `visits` is a *view* of the route, that holds what the coefficients are read from.
+You choose what it is. It is shared by all the cuts of the type, so it cannot depend on
+``S``.
+
+### The solution of the pricer
+
+The pricing function can return solutions in a format of its own. Vertigo reads them
+through these methods, at most once each per solution:
+
+| Method | Returns | Called for |
+|:---|:---|:---|
+| `pricer_reduced_cost` | the value found by the pricer; optional | every solution |
+| `sparse_solution` | the pairs `i => value` | a new column |
+| `column_repr_for_non_robust_cut` | the view for a type of cut | a new column |
+
+```@example cuts
+struct Route
+    customers::Vector{Int}
+    reduced_cost::Float64
+end
+
+Vertigo.pricer_reduced_cost(route::Route) = route.reduced_cost
+
+# Positions in the costs: the three customers, then y.
+Vertigo.sparse_solution(route::Route) = [[c => 1.0 for c in route.customers]; 4 => 1.0]
+
+function Vertigo.column_repr_for_non_robust_cut(::Type{SubsetRow}, route::Route)
+    visits = zeros(UInt8, 3)
+    for c in route.customers
+        visits[c] += 1
+    end
+    return visits
+end
+```
+
+Vertigo keeps the views with the column. When a cut is added later, it reads the
+coefficients of the existing columns from them. Without `pricer_reduced_cost`,
+Vertigo computes the value itself, and reads every solution returned. With
+[smoothing](@ref "Dual smoothing") or the
+[subgradient](@ref "Subgradient warm start"), it also reads the best solution of each
+subproblem, even if it does not improve.
+
+### The pricing function
+
+`Vertigo.active_cuts(query, SubsetRow)` gives the cuts that count now, each with its dual
+``\sigma``. A route pays ``-\sigma`` times its coefficient, on top of the costs of its
+variables. The bound must include it too. This function enumerates the six routes; a
+labeling algorithm would keep the parity of the visits to each ``S`` in its labels:
+
+```@example cuts
+function price_routes(query)
+    cuts = Vertigo.active_cuts(query, SubsetRow)
+    routes = map([[1], [2], [3], [1, 2], [1, 3], [2, 3]]) do customers
+        cost = query.costs[4] + sum(query.costs[customers])
+        for (cut, σ) in cuts
+            cost -= σ * (count(in(cut.customers), customers) ÷ 2)
+        end
+        return Route(customers, cost)
+    end
+    best = argmin(route -> route.reduced_cost, routes)
+    # The bound counts the unused vehicle, of cost 0.
+    return OracleAnswer([best], min(0.0, best.reduced_cost))
+end
+nothing # hide
+```
+
+### The search
+
+The separator returns [`NonRobustCut`](@ref)s, and the family declares their type as
+`cut_type`:
+
+```@example cuts
+function solve_routes(cut_families)
+    K = identical(:vehicles, 3)
+    model = Model()
+    @variable(model, x[k in K, c in 1:3], Bin)
+    @variable(model, y[k in K], Bin)
+    @constraint(model, cover[c in 1:3], sum(x[k, c] for k in K) == 1)
+    @objective(model, Min, sum(y[k] for k in K))
+    decomposition, _ = @dantzig_wolfe model begin
+        x[k, _] => subproblem(k)
+        y[k] => setup(k)
+        cover[_] => master()
+    end
+    set_pricer!(price_routes, decomposition, [[x[K, c] for c in 1:3]; y[K]])
+    config = BranchCutPriceConfig(; cut_families)
+    optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, config)
+    set_optimizer(model, optimizer)
+    optimize!(model)
+    return optimizer.output
+end
+
+subset_rows(_values, _node) = [NonRobustCut(SubsetRow((1, 2, 3)), MOI.LessThan(1.0))]
+family = CutFamily(:subset_row, subset_rows; cut_type = SubsetRow)
+output = solve_routes([family])
+@assert output.root_lp_value ≈ 2 && output.incumbent.obj_value ≈ 2 # hide
+@assert output.cut_statistics[:subset_row].cuts == 1 # hide
+(root = output.root_lp_value, cuts = output.cut_statistics[:subset_row].cuts)
+```
+
+The cut brings the root from 1.5 to 2, which is the optimum. Levels, limits and
+statistics work as for robust cuts. The violation is divided by the norm of the
+coefficients of the columns used by the master solution.
+
+### What you must guarantee
+
+- The cut is valid for the whole problem, as a robust cut
+- The coefficient of an empty column is 0
+- The pricing function charges exactly the coefficient of the cut
+- The cut and the views never change, and a solution does not change before the next
+  iteration
+
+Vertigo computes the value of each improving solution from its views, and throws an
+`ArgumentError` if `pricer_reduced_cost` gave another one. It also throws one if the
+bound is beaten by a solution returned. It cannot see a mistake on a solution wrongly
+given as not improving: the column is missed, and the bound can be wrong.
+
+```@docs
+Vertigo.non_robust_cut_coefficient
+Vertigo.column_repr_for_non_robust_cut
+Vertigo.sparse_solution
+Vertigo.pricer_reduced_cost
+Vertigo.active_cuts
+```
 
 ## Ready-made separators
 
@@ -462,7 +623,7 @@ All in [`BranchCutPriceConfig`](@ref); see [Options](@ref).
 
 - A cut must be valid for the whole problem, and it is active at every node:
   there are no cuts for one part of the tree.
-- Only robust cuts: a cut is linear in the original variables. Cuts on the
-  columns themselves (such as subset-row cuts) are not supported.
+- A [non-robust cut](@ref "Non-robust cuts") cannot contain a pure master
+  variable, and needs a pricing function for every subproblem.
 - The separator sees the master solution in your variables only: it cannot
   read the columns.

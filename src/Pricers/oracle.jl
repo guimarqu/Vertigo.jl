@@ -11,6 +11,8 @@ Fields:
 - `costs`: the reduced cost of each variable, in the order given to
   `set_pricer!`
 - `sense`: `MOI.MIN_SENSE` or `MOI.MAX_SENSE`
+
+With non-robust cuts, `Vertigo.active_cuts` gives those to charge.
 """
 struct OracleQuery
     costs::Vector{Float64}
@@ -46,10 +48,13 @@ What a pricing function set with [`set_pricer!`](@ref) returns.
 Fields:
 - `solutions`: the solutions found, each a vector of pairs `i => value`, where
   `i` is the position of the variable in `query.costs`; a variable not listed is
-  at zero, and none is listed twice
+  at zero, and none is listed twice. They can also have a type of yours with a
+  method of `Vertigo.sparse_solution`; they must then not change before
+  the next iteration
 - `bound`: a bound on `sum(query.costs .* x)` valid for every solution `x` of
   the subproblem: a lower bound in minimization, an upper bound in
-  maximization
+  maximization. With non-robust cuts, `x` also pays minus their duals times its
+  coefficients, and the bound must include it
 
 In minimization (swap the infinities in maximization):
 
@@ -205,6 +210,9 @@ function MOI.set(
 )
     return _write_costs!(pricer, objective)
 end
+
+# Only such a pricer receives the non-robust cuts.
+is_priced_by_function(decomp, sp_id) = sp_model(decomp, sp_id) isa OraclePricer
 
 function get_pricing_subprob_optimizer(::ExactStage, sp::PricingSubproblem{<:OraclePricer})
     return moi_pricing_sp(sp)

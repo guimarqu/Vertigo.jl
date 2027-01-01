@@ -64,6 +64,40 @@ function _add_robust_cut!(space::BranchCutPriceWorkspace, cut::SeparatedCut)
     return tagged
 end
 
+"""
+    _add_non_robust_cut!(space, non_robust_cut)
+
+Add a non-robust cut to the master model, with its coefficient in the columns of
+the pool, and register it in the CG context.
+"""
+function _add_non_robust_cut!(space::BranchCutPriceWorkspace, cut::NonRobustCut{C}) where {C}
+    ws = space.ws
+    terms = MOI.ScalarAffineTerm{Float64}[]
+    for views in cut_views_of_type(bp_pool(ws), C)
+        _append_cut_terms!(terms, space.backend, cut.cut, views)
+    end
+    ci = MOI.add_constraint(space.backend, MOI.ScalarAffineFunction(terms, 0.0), cut.set)
+    tagged = TaggedCI(ci)
+    push!(bp_non_robust_cuts(ws)[C], ColGen.ActiveNonRobustCut(tagged, cut.cut))
+    return tagged
+end
+
+# Called once per type of view, which is known inside.
+function _append_cut_terms!(terms, master, cut, views)
+    for (col_var, view) in views
+        if MOI.is_valid(master, col_var)
+            coeff = non_robust_cut_coefficient(cut, view)
+            if !iszero(coeff)
+                push!(terms, MOI.ScalarAffineTerm{Float64}(coeff, col_var))
+            end
+        end
+    end
+    return nothing
+end
+
+_add_cut!(space, cut::SeparatedCut) = _add_robust_cut!(space, cut)
+_add_cut!(space, cut::NonRobustCut) = _add_non_robust_cut!(space, cut)
+
 # The master LP solution in the original variables, those of the master included:
 # what a separator and a primal heuristic receive.
 function _original_values(
@@ -92,6 +126,19 @@ function _check_cut_variables(decomp, cut)
     return
 end
 
+_check_cut(space, cut::SeparatedCut) = _check_cut_variables(bp_decomp(space.ws), cut)
+
+# The columns already generated have no view for a type that was not declared.
+function _check_cut(space, ::NonRobustCut{C}) where {C}
+    if !haskey(bp_non_robust_cuts(space.ws), C)
+        throw(ArgumentError(
+            "A separator returned a non-robust cut of type $C, which no cut family " *
+            "declares: pass `cut_type = $C` to `CutFamily`."
+        ))
+    end
+    return
+end
+
 const CUT_VIOLATION_TOL = 1e-6
 
 # Distance from the point to the cut, which does not depend on the scale of the
@@ -104,8 +151,56 @@ function _cut_violation(cut::SeparatedCut, original_values)
         activity += coefficient * get(original_values, orig_var, 0.0)
         squared_norm += coefficient^2
     end
-    violation = MOI.Utilities.distance_to_set(activity, cut.set)
+    return _normalized_violation(activity, squared_norm, cut.set)
+end
+
+function _normalized_violation(activity, squared_norm, set)
+    violation = MOI.Utilities.distance_to_set(activity, set)
     return iszero(squared_norm) ? violation : violation / sqrt(squared_norm)
+end
+
+# What the violation of a cut is measured on: the master LP solution in the
+# original variables, and the value of each column that has one.
+struct SeparatedPoint{V}
+    original_values::V
+    column_values::Vector{Tuple{MOI.VariableIndex,Float64}}
+end
+
+function _separated_point(space, primal_values)
+    column_values = [
+        (col_var, primal_values[col_var])
+        for (col_var, _) in columns(bp_pool(space.ws)) if haskey(primal_values, col_var)
+    ]
+    return SeparatedPoint(_original_values(space, primal_values), column_values)
+end
+
+_violation(_space, cut::SeparatedCut, point) = _cut_violation(cut, point.original_values)
+
+# The norm is over the columns used: the coefficients in the others do not say how
+# far the solution is, and change as columns are generated.
+function _violation(space, cut::NonRobustCut{C}, point) where {C}
+    activity = 0.0
+    squared_norm = 0.0
+    for views in cut_views_of_type(bp_pool(space.ws), C)
+        part = _activity_and_squared_norm(cut.cut, views, point.column_values)
+        activity += first(part)
+        squared_norm += last(part)
+    end
+    return _normalized_violation(activity, squared_norm, cut.set)
+end
+
+# Called once per type of view, which is known inside.
+function _activity_and_squared_norm(cut, views, column_values)
+    activity = 0.0
+    squared_norm = 0.0
+    for (col_var, value) in column_values
+        if haskey(views, col_var)
+            coeff = non_robust_cut_coefficient(cut, views[col_var])
+            activity += coeff * value
+            squared_norm += coeff^2
+        end
+    end
+    return activity, squared_norm
 end
 
 # TODO: compare with the cuts of the master. Until then, a cut returned again is
@@ -113,11 +208,13 @@ end
 _is_in_master(_space, _cut) = false
 
 # The cuts to add to the master, the most violated first.
-function _new_violated_cuts(space, cuts, x)
-    new_cuts = filter(cuts) do cut
-        _cut_violation(cut, x) > CUT_VIOLATION_TOL && !_is_in_master(space, cut)
-    end
-    return sort(new_cuts; by = cut -> _cut_violation(cut, x), rev = true)
+function _new_violated_cuts(space, cuts, point)
+    violations = [_violation(space, cut, point) for cut in cuts]
+    kept = [
+        i for i in eachindex(cuts)
+        if violations[i] > CUT_VIOLATION_TOL && !_is_in_master(space, cuts[i])
+    ]
+    return cuts[sort(kept; by = i -> violations[i], rev = true)]
 end
 
 """
@@ -132,21 +229,21 @@ function _separate_and_add_cuts!(space::BranchCutPriceWorkspace, families, node_
     # last solution then has no value for them, and reading it throws a
     # BoundsError. HiGHS still reports OPTIMAL, so always solve again.
     ColGen.solve_master_lp!(space.backend)
-    x = _original_values(space, get_primal_solution(space.backend))
-    return Int[_separate_family!(space, family, x, node_info) for family in families]
+    point = _separated_point(space, get_primal_solution(space.backend))
+    return Int[_separate_family!(space, family, point, node_info) for family in families]
 end
 
-function _separate_family!(space::BranchCutPriceWorkspace, family, x, node_info)
+function _separate_family!(space::BranchCutPriceWorkspace, family, point, node_info)
     start = time_ns()
-    cuts = family.separator(x, node_info)
+    cuts = family.separator(point.original_values, node_info)
     separation_time = (time_ns() - start) / 1e9
     for cut in cuts
-        _check_cut_variables(bp_decomp(space.ws), cut)
+        _check_cut(space, cut)
     end
-    new_cuts = _new_violated_cuts(space, cuts, x)
+    new_cuts = _new_violated_cuts(space, cuts, point)
     nb_cuts = min(length(new_cuts), family.max_cuts_per_round)
     for cut in new_cuts[1:nb_cuts]
-        _add_robust_cut!(space, cut)
+        _add_cut!(space, cut)
     end
     statistics = space.cut_statistics[family.name]
     statistics.calls += 1

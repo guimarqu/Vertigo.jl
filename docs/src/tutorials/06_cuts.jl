@@ -252,9 +252,9 @@ solution_summary(model)
 # optimum of 440.55, and the search proves the optimum, where 50 nodes
 # without cuts were not enough.
 #
-# Limits: the cuts must be linear in your variables (robust cuts); cuts on
-# the columns, such as subset-row cuts, are not supported. Vertigo does not
-# check that a cut is valid. It must be valid for the whole problem, not
+# These cuts are linear in your variables. The others, such as subset-row
+# cuts, need a pricing function that knows them: see
+# [Non-robust cuts](@ref). Vertigo does not check that a cut is valid. It must be valid for the whole problem, not
 # only at the node where it is found. How the rounds alternate with column
 # generation, and when they stop, is on [Cut separation](@ref).
 #
