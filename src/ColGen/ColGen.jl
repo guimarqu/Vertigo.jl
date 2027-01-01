@@ -8,6 +8,7 @@ using JuMP
 using MathOptInterface
 const MOI = MathOptInterface
 using Printf
+using DataStructures: OrderedDict
 
 using ..Reformulation
 import ..Reformulation: is_minimization

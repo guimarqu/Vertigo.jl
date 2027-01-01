@@ -133,7 +133,7 @@ function insert_columns!(
     ws::ColGenWorkspace, phase::SubgradientPhase, columns::GeneratedColumns
 )
     ws.subgradient.oracle_sols = Dict(
-        sp_id => pricing_sol.solution
+        sp_id => load_solution!(pricing_sol)
         for (sp_id, pricing_sol) in columns.best_solutions
     )
     return invoke(

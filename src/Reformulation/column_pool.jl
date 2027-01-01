@@ -51,18 +51,24 @@ column_nonzero_entries(rec::ColumnRecord) = rec.solution.entries
 
 Triple-indexed column pool: by column variable, by subproblem, and by
 fingerprint for O(1) dedup.
+
+`cut_views` maps a type of non-robust cut and a type of view to the views of the
+columns, a `Dict{MOI.VariableIndex,View}`: computing the coefficients of a cut in
+all the columns then needs no dynamic call per column.
 """
 mutable struct ColumnPool <: AbstractColumnPool
     by_column_var::Dict{_VI,ColumnRecord}
     by_subproblem::Dict{PricingSubproblemId,Vector{_VI}}
     fingerprints::Dict{PricingSubproblemId,Set{UInt64}}
+    cut_views::Dict{Tuple{DataType,DataType},Any}
 end
 
 function ColumnPool()
     return ColumnPool(
         Dict{_VI,ColumnRecord}(),
         Dict{PricingSubproblemId,Vector{_VI}}(),
-        Dict{PricingSubproblemId,Set{UInt64}}()
+        Dict{PricingSubproblemId,Set{UInt64}}(),
+        Dict{Tuple{DataType,DataType},Any}()
     )
 end
 
@@ -70,7 +76,7 @@ end
     record_column!(pool, col_var, sp_id, sol, original_cost)
 
 Register a column in the pool, indexing it by column variable, subproblem,
-and fingerprint.
+and fingerprint, and its views by type of non-robust cut.
 """
 function record_column!(
     pool::ColumnPool, col_var::_VI, sp_id::PricingSubproblemId,
@@ -81,6 +87,15 @@ function record_column!(
     push!(sp_cols, col_var)
     fp_set = get!(Set{UInt64}, pool.fingerprints, sp_id)
     push!(fp_set, sol.fingerprint)
+    for (cut_type, view) in sol.cut_views
+        _record_cut_view!(pool, col_var, cut_type, view)
+    end
+    return nothing
+end
+
+function _record_cut_view!(pool, col_var, cut_type, view::V) where {V}
+    views = get!(() -> Dict{_VI,V}(), pool.cut_views, (cut_type, V))::Dict{_VI,V}
+    views[col_var] = view
     return nothing
 end
 

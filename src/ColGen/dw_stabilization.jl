@@ -162,7 +162,7 @@ function update_stabilization_after_pricing_optim!(
         # subproblem is absent and left out of the subgradient, which is exact
         # when its multiplicity is a lower convexity bound of zero.
         stab.oracle_sols = Dict(
-            sp_id => pricing_sol.solution
+            sp_id => load_solution!(pricing_sol)
             for (sp_id, pricing_sol) in generated_columns.best_solutions
         )
     end
@@ -196,7 +196,7 @@ function check_misprice(
 
     for pricing_sol in generated_columns.collection
         sp_id = pricing_sol.sp_id
-        sol = pricing_sol.solution
+        sol = load_solution!(pricing_sol)
 
         # Compute RC at π^out (the original LP dual, not the smoothed one)
         sp_rc_at_out = _compute_sp_reduced_costs(
@@ -216,6 +216,7 @@ function check_misprice(
         rc = compute_column_reduced_cost(
             decomp, sp_id, sol, sp_rc_at_out, (ν_lb, ν_ub)
         )
+        rc -= _non_robust_cuts_value(ws, mast_dual_sol, sol)
 
         # If any column improves at π^out, no misprice
         is_imp = is_minimization(ws) ? (rc < -RC_IMPROVING_TOL) : (rc > RC_IMPROVING_TOL)
@@ -223,6 +224,19 @@ function check_misprice(
     end
 
     return true
+end
+
+# What the non-robust cuts take from the reduced cost of a column: the sum of
+# their duals times its coefficients.
+function _non_robust_cuts_value(ws::ColGenWorkspace, mast_dual_sol, sol)
+    coefficients = Dict{TaggedCI,Float64}()
+    for (cut_type, cuts) in ws.non_robust_cuts
+        _add_non_robust_coefficients!(coefficients, cuts, _cut_view(sol, cut_type))
+    end
+    return sum(
+        coefficient * _dual_value(mast_dual_sol, row)
+        for (row, coefficient) in coefficients; init = 0.0
+    )
 end
 
 # ── After misprice ───────────────────────────────────────────────────────────
@@ -277,13 +291,16 @@ function update_stabilization_after_iter!(
     return nothing
 end
 
-# Right-hand sides of the dualized rows: coupling constraints, robust cuts,
-# branching constraints, and the convexity rows of the subproblems with a setup
-# variable. The other convexity rows stay in the Lagrangian subproblem.
+# Right-hand sides of the dualized rows: coupling constraints, cuts, branching
+# constraints, and the convexity rows of the subproblems with a setup variable.
+# The other convexity rows stay in the Lagrangian subproblem.
 function _dualized_rhs(ws::ColGenWorkspace)
     master = master_model(ws.decomp)
     master_rows = _setup_convexity_ids(ws.decomp)
     append!(master_rows, (cut.constraint_index for cut in ws.robust_cuts))
+    for cuts in values(ws.non_robust_cuts)
+        append!(master_rows, (cut.constraint_index for cut in cuts))
+    end
     append!(master_rows, (bc.constraint_index for bc in ws.branching_constraints))
 
     rhs = Dict{TaggedCI,Float64}(coupling_constraints(ws.decomp))

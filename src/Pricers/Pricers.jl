@@ -19,7 +19,7 @@ const MOI = MathOptInterface
 using ..Reformulation
 using ..ColGen: ColGenWorkspace, ExactStage, PricingSubproblem,
     PricingPrimalSolution, PricingSolution, moi_pricing_sp
-import ..ColGen: get_pricing_subprob_optimizer, optimize_pricing_problem!
+import ..ColGen: get_pricing_subprob_optimizer, load_solution!, optimize_pricing_problem!
 
 # Column generation replaces the whole objective of a subproblem at once.
 function _write_costs!(pricer, objective)
@@ -51,6 +51,7 @@ include("oracle.jl")
 
 export set_pricer!
 export KnapsackPricer
-export OracleQuery, OracleAnswer
+export OracleQuery, OracleAnswer, active_cuts
+export pricer_reduced_cost, sparse_solution, column_repr_for_non_robust_cut
 
 end # module Pricers

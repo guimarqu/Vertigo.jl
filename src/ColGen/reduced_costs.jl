@@ -4,7 +4,12 @@
 
 struct ReducedCosts
     values::Dict{PricingSubproblemId,Dict{MOI.VariableIndex,Float64}}
+    # The non-robust cuts and their duals at the same point: no cost of a variable
+    # can hold them. See `priced_cuts` of the workspace.
+    cuts::Dict{DataType,Any}
 end
+
+ReducedCosts(values) = ReducedCosts(values, Dict{DataType,Any}())
 
 """
     SortedDualVector
@@ -109,7 +114,6 @@ function _compute_sp_reduced_costs(
         rc -= _merge_dual_contrib(
             coupling_coefficients(decomp, sp_id, sp_var), sorted_duals
         )
-        # TODO: adjust reduced costs for non-robust cut duals
         if !isempty(original_var_duals)
             orig_var = mapped_original_var(decomp, sp_id, sp_var)
             rc -= get(original_var_duals, orig_var, 0.0)
@@ -129,28 +133,52 @@ function _compute_sp_reduced_costs(
     )
 end
 
+# The non-robust cuts with a nonzero dual, by declared type.
+function _priced_cuts(ws::ColGenWorkspace, mast_dual_sol::MasterDualSolution)
+    return Dict{DataType,Any}(
+        cut_type => _cuts_with_dual(cuts, mast_dual_sol)
+        for (cut_type, cuts) in ws.non_robust_cuts
+    )
+end
+
+function _cuts_with_dual(
+    cuts::Vector{ActiveNonRobustCut{C}}, mast_dual_sol::MasterDualSolution
+) where {C}
+    priced = Tuple{C,Float64}[]
+    for active in cuts
+        σ = _dual_value(mast_dual_sol, active.constraint_index)
+        if !iszero(σ)
+            push!(priced, (active.cut, σ))
+        end
+    end
+    return priced
+end
+
 function compute_reduced_costs!(
     ws::ColGenWorkspace, phase::CGPhase, mast_dual_sol::MasterDualSolution
 )
     sorted_duals = _build_sorted_duals(mast_dual_sol)
     original_var_duals = _original_var_duals(ws, mast_dual_sol)
-    return ReducedCosts(Dict(
+    values = Dict(
         sp_id => _compute_sp_reduced_costs(
             ws, phase, sorted_duals, original_var_duals, sp_id
         )
         for sp_id in subproblem_ids(ws.decomp)
-    ))
+    )
+    return ReducedCosts(values, _priced_cuts(ws, mast_dual_sol))
 end
 
 """
     update_reduced_costs!(ws, phase, red_costs)
 
-Replace the objective of each pricing subproblem by `Σⱼ rc(zⱼ)·zⱼ`.
+Replace the objective of each pricing subproblem by `Σⱼ rc(zⱼ)·zⱼ`, and the
+non-robust cuts to price by those of `red_costs`.
 
 A custom pricer receives its reduced costs through this single call, so it
 implements `MOI.set` for `MOI.ObjectiveFunction{MOI.ScalarAffineFunction{Float64}}`.
 """
 function update_reduced_costs!(ws::ColGenWorkspace, ::CGPhase, red_costs::ReducedCosts)
+    ws.priced_cuts = red_costs.cuts
     for (sp_id, sp_rc) in red_costs.values
         # One `MOI.modify` per variable would search the whole objective each time.
         terms = [MOI.ScalarAffineTerm(rc_value, var) for (var, rc_value) in sp_rc]
