@@ -36,6 +36,10 @@ bp_robust_cuts(ws::ColGen.ColGenWorkspace) = ws.robust_cuts
 bp_robust_cuts(ws::ColGen.ColGenLoggerWorkspace) =
     ws.inner.robust_cuts
 
+bp_non_robust_cuts(ws::ColGen.ColGenWorkspace) = ws.non_robust_cuts
+bp_non_robust_cuts(ws::ColGen.ColGenLoggerWorkspace) =
+    ws.inner.non_robust_cuts
+
 bp_ip_primal_bound(ws::ColGen.ColGenWorkspace) = ws.ip_primal_bound
 bp_ip_primal_bound(ws::ColGen.ColGenLoggerWorkspace) =
     ws.inner.ip_primal_bound

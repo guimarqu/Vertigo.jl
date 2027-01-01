@@ -5,7 +5,8 @@
 """
     CutFamily(
         name, separator;
-        level = 1, max_rounds = typemax(Int), max_cuts_per_round = typemax(Int)
+        level = 1, max_rounds = typemax(Int), max_cuts_per_round = typemax(Int),
+        cut_type = nothing
     )
 
 A family of cuts: a separator with a name and settings of its own. Give the
@@ -14,13 +15,17 @@ families to [`BranchCutPriceConfig`](@ref) as `cut_families`.
 Inputs:
 - `name`: a `Symbol`, different for each family of a configuration.
 - `separator`: function, or any callable object, called as
-  `separator(values, node)`. It returns a vector of [`SeparatedCut`](@ref).
+  `separator(values, node)`. It returns a vector of [`SeparatedCut`](@ref), of
+  [`NonRobustCut`](@ref), or of both.
 - `level`: a positive integer, or a function of the [`NodeInfo`](@ref) that
   returns one, or `nothing` to leave the family out at this node. The families of
   level 1 are separated first.
 - `max_rounds`: maximum number of calls to the separator per node.
 - `max_cuts_per_round`: maximum number of cuts added per call. The most violated
   ones are kept.
+- `cut_type`: type of the objects in the [`NonRobustCut`](@ref)s of the family, a
+  concrete type, or `nothing` when it returns none. Every subproblem must then be
+  priced by a function given to `set_pricer!`.
 
 The cuts must be valid for the whole problem, and not only below the node they are
 separated at.
@@ -44,10 +49,12 @@ struct CutFamily{F,L}
     level::L
     max_rounds::Int
     max_cuts_per_round::Int
+    cut_type::Union{Nothing,DataType}
     function CutFamily(
         name::Symbol, separator;
         level = 1,
-        max_rounds::Int = typemax(Int), max_cuts_per_round::Int = typemax(Int)
+        max_rounds::Int = typemax(Int), max_cuts_per_round::Int = typemax(Int),
+        cut_type = nothing
     )
         if !_check_level(name, level)
             _throw_invalid_level(name, level)
@@ -60,8 +67,14 @@ struct CutFamily{F,L}
                 "Cut family $name: max_cuts_per_round must be at least 1, got $max_cuts_per_round."
             ))
         end
+        # The pricer gets a vector of this type, and columns their views from it.
+        if !isnothing(cut_type) && !isconcretetype(cut_type)
+            throw(ArgumentError(
+                "Cut family $name: cut_type must be a concrete type, got $cut_type."
+            ))
+        end
         return new{typeof(separator),typeof(level)}(
-            name, separator, level, max_rounds, max_cuts_per_round
+            name, separator, level, max_rounds, max_cuts_per_round, cut_type
         )
     end
 end
@@ -103,6 +116,26 @@ function _cut_families(separator, cut_families)
         throw(ArgumentError("Pass either separator or cut_families, not both."))
     end
     return (CutFamily(:separator, separator),)
+end
+
+# The types of non-robust cuts that the families declare.
+function _declared_cut_types(families)
+    return unique(
+        family.cut_type for family in families if !isnothing(family.cut_type)
+    )
+end
+
+# A solver or a ready-made pricer would ignore the duals of these cuts.
+function _check_pricers(decomp, cut_types)
+    for sp_id in subproblem_ids(decomp)
+        if !isempty(cut_types) && !is_priced_by_function(decomp, sp_id)
+            throw(ArgumentError(
+                "A cut family has non-robust cuts of type $(first(cut_types)), but " *
+                "no function prices subproblem $sp_id: give one to `set_pricer!`."
+            ))
+        end
+    end
+    return nothing
 end
 
 # The levels with a family that has calls left, in increasing order.

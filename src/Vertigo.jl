@@ -109,8 +109,10 @@ public BranchCutPriceWorkspace
 public run_branch_and_price
 public TreeSearchLoggerContext
 
-# Robust cut separation
-export SeparatedCut, CutFamily
+# Cut separation
+export SeparatedCut, NonRobustCut, CutFamily
+public non_robust_cut_coefficient, active_cuts
+public pricer_reduced_cost, sparse_solution, column_repr_for_non_robust_cut
 
 # Ready-made separators
 export CVRPSEPSeparator

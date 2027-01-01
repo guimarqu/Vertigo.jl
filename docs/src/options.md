@@ -93,6 +93,7 @@ receive the node; a separator returns cuts:
 CutFamily
 NodeInfo
 SeparatedCut
+NonRobustCut
 ```
 
 A [ready-made separator](@ref "Ready-made separators") for vehicle routing:

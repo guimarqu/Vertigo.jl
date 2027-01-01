@@ -14,11 +14,12 @@ using ..ColGen
 using ..TreeSearch
 using ..MathOptState
 using ..Branching
+using ..Pricers: is_priced_by_function
 using ..Branching: bp_decomp, bp_pool, bp_branching_constraints,
     bp_relaxed_branching_constraints,
     bp_ip_incumbent, bp_ip_primal_bound,
     bp_set_ip_primal_bound!, bp_set_ip_incumbent!,
-    bp_master_model, bp_robust_cuts,
+    bp_master_model, bp_robust_cuts, bp_non_robust_cuts,
     build_branching_terms, most_fractional_original_variable, capture_basis, restore_basis!
 
 include("cut_statistics.jl")

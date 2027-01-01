@@ -49,7 +49,7 @@ end
 include("knapsack.jl")
 include("oracle.jl")
 
-export set_pricer!
+export set_pricer!, is_priced_by_function
 export KnapsackPricer
 export OracleQuery, OracleAnswer, active_cuts
 export pricer_reduced_cost, sparse_solution, column_repr_for_non_robust_cut

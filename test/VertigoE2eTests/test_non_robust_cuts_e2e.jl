@@ -14,26 +14,31 @@ Vertigo.non_robust_cut_coefficient(cut::_SubsetRow, visits::Vector{UInt8}) =
 
 struct _Route
     customers::Vector{Int}
+    nb_customers::Int       # of the problem
     reduced_cost::Float64
 end
 
 Vertigo.pricer_reduced_cost(route::_Route) = route.reduced_cost
-# Positions in the costs: the three customers, then y.
-Vertigo.sparse_solution(route::_Route) = [[c => 1.0 for c in route.customers]; 4 => 1.0]
+# Positions in the costs: the customers, then y.
+Vertigo.sparse_solution(route::_Route) =
+    [[c => 1.0 for c in route.customers]; route.nb_customers + 1 => 1.0]
 Vertigo.column_repr_for_non_robust_cut(::Type{_SubsetRow}, route::_Route) =
-    UInt8[c in route.customers for c in 1:3]
+    UInt8[c in route.customers for c in 1:route.nb_customers]
 
-# Every route of one or two customers: the best one, which charges the dual of
-# the cut from its second customer on.
-function _price_routes(query, charges_cuts)
+_all_pairs(n) = [[a, b] for a in 1:n for b in (a + 1):n]
+
+# The best route of one customer, or of two customers in `pairs`. The second one
+# pays the dual of the cuts that contain both.
+function _price_routes(query, pairs; charges_cuts = true)
     sign = query.sense == MOI.MIN_SENSE ? 1 : -1
-    cuts = Vertigo.Pricers.active_cuts(query, _SubsetRow)
-    routes = map([[1], [2], [3], [1, 2], [1, 3], [2, 3]]) do customers
-        cost = query.costs[4] + sum(query.costs[customers])
+    cuts = Vertigo.active_cuts(query, _SubsetRow)
+    n = length(query.costs) - 1
+    routes = map([[[c] for c in 1:n]; pairs]) do customers
+        cost = query.costs[end] + sum(query.costs[customers])
         if charges_cuts && length(customers) == 2
-            cost -= sum(σ for (_, σ) in cuts; init = 0.0)
+            cost -= sum((σ for (cut, σ) in cuts if customers ⊆ cut.customers); init = 0.0)
         end
-        _Route(customers, cost)
+        _Route(customers, n, cost)
     end
     best = argmin(route -> sign * route.reduced_cost, routes)
     # The bound counts the unused vehicle, of cost 0.
@@ -55,7 +60,8 @@ function _routing_with_cut(sense, config; charges_cuts = true)
         cover[_] => master()
     end
     set_pricer!(
-        query -> _price_routes(query, charges_cuts), decomp, [[x[K, c] for c in 1:3]; y[K]]
+        query -> _price_routes(query, _all_pairs(3); charges_cuts), decomp,
+        [[x[K, c] for c in 1:3]; y[K]]
     )
     ws = ColGenWorkspace(decomp, config)
     declare_cut_type!(ws, _SubsetRow)
@@ -100,4 +106,115 @@ function test_non_robust_cuts_colgen()
     end
 end
 
-test_non_robust_cuts_e2e() = test_non_robust_cuts_colgen()
+# Vehicles of cost 1 that visit one customer, or two customers in `pairs`. Each
+# element of `fleet` is one set of identical vehicles.
+function _pairing_problem(n, pairs; fleet = [identical(:vehicles, n)], has_pricer = true)
+    model = Model(HiGHS.Optimizer)
+    @variable(model, x[k in fleet, c in 1:n], Bin)
+    @variable(model, y[k in fleet], Bin)
+    @constraint(model, cover[c in 1:n], sum(x[k, c] for k in fleet) == 1)
+    @objective(model, Min, sum(y[k] for k in fleet))
+    decomp, _ = @dantzig_wolfe model begin
+        x[k, _] => subproblem(k)
+        y[k] => setup(k)
+        cover[_] => master()
+    end
+    price(query) = _price_routes(query, pairs)
+    set_pricers!() = foreach(fleet) do k
+        set_pricer!(price, decomp, [[x[k, c] for c in 1:n]; y[k]])
+    end
+    if has_pricer
+        set_pricers!()
+    end
+    return (; decomp, set_pricers!, y)
+end
+
+_triple_cut(customers, rhs = 1.0) = NonRobustCut(_SubsetRow(customers), MOI.LessThan(rhs))
+
+function _solve_with_cuts(decomp, separator; cut_type = _SubsetRow, kwargs...)
+    config = BranchCutPriceConfig(;
+        cut_families = [CutFamily(:triples, separator; cut_type)], kwargs...
+    )
+    return run_branch_and_price(BranchCutPriceWorkspace(decomp, config))
+end
+
+function test_non_robust_cuts_search()
+    # Three customers: 1.5 without the cut, 2 with it, as above.
+    for (name, cg_log_level, smoothing_alpha) in
+            [("plain", 0, 0.0), ("logged", 1, 0.0), ("smoothing", 0, 0.5)]
+        @testset "[non_robust_cuts] the root bound goes from 1.5 to 2, $name" begin
+            settings = (; cg_log_level, colgen = ColGenConfig(; smoothing_alpha))
+            separator(_values, _node) = [_triple_cut((1, 2, 3))]
+            problem() = _pairing_problem(3, _all_pairs(3)).decomp
+            without = _solve_with_cuts(problem(), separator; max_cut_rounds = 0, settings...)
+            @test without.root_lp_value ≈ 1.5 atol=1e-6
+
+            output = _solve_with_cuts(problem(), separator; settings...)
+            @test output.status == Vertigo.OPTIMAL
+            @test output.root_lp_value ≈ 2.0 atol=1e-6
+            @test output.incumbent.obj_value ≈ 2.0 atol=1e-6
+            @test output.cut_statistics[:triples].cuts == 1
+        end
+    end
+
+    @testset "[non_robust_cuts] a cut that is not violated is discarded" begin
+        (; decomp) = _pairing_problem(3, _all_pairs(3))
+        # The three pairs at 1/2 have an activity of 1.5.
+        output = _solve_with_cuts(decomp, (_, _) -> [_triple_cut((1, 2, 3), 1.5)])
+        @test output.root_lp_value ≈ 1.5 atol=1e-6
+        @test output.cut_statistics[:triples].cuts == 0
+        @test output.cut_statistics[:triples].discarded_cuts > 0
+    end
+
+    @testset "[non_robust_cuts] a family returns both kinds of cuts" begin
+        (; decomp, y) = _pairing_problem(3, _all_pairs(3))
+        robust = SeparatedCut{VariableRef}(Dict(only(y) => 1.0), MOI.GreaterThan(1.6))
+        output = _solve_with_cuts(decomp, (_, _) -> [robust, _triple_cut((1, 2, 3))])
+        @test output.status == Vertigo.OPTIMAL
+        @test output.root_lp_value ≈ 2.0 atol=1e-6
+        @test output.cut_statistics[:triples].cuts == 2
+    end
+
+    @testset "[non_robust_cuts] the search branches after a cut" begin
+        # Distinct vehicles: on identical ones, branching is not complete.
+        fleet = [identical(:a, 1), identical(:b, 1)]
+        (; decomp) = _pairing_problem(3, _all_pairs(3); fleet)
+        # Weaker than the valid cut <= 1. Three routes of one customer, minus 1
+        # for each pair, used 1.25 times: 1.75. The optimum is 2.
+        separator(_values, _node) = [_triple_cut((1, 2, 3), 1.25)]
+        # Otherwise, 1.75 is rounded to 2 and closes the root.
+        colgen = ColGenConfig(integer_objective = false)
+        output = _solve_with_cuts(decomp, separator; colgen)
+        @test output.status == Vertigo.OPTIMAL
+        @test output.root_lp_value ≈ 1.75 atol=1e-6
+        @test output.incumbent.obj_value ≈ 2.0 atol=1e-6
+        @test output.best_dual_bound ≈ 2.0 atol=1e-6
+        @test output.cut_statistics[:triples].cuts == 1
+        @test output.nodes_explored > 1
+    end
+end
+
+function test_non_robust_cuts_refused()
+    separator(_values, _node) = [_triple_cut((1, 2, 3))]
+
+    @testset "[non_robust_cuts] every subproblem needs a pricing function" begin
+        (; decomp, set_pricers!) =
+            _pairing_problem(3, _all_pairs(3); has_pricer = false)
+        @test_throws "no function prices subproblem" _solve_with_cuts(decomp, separator)
+        # The decomposition is still usable once corrected.
+        set_pricers!()
+        @test _solve_with_cuts(decomp, separator).root_lp_value ≈ 2.0 atol=1e-6
+    end
+
+    @testset "[non_robust_cuts] the type of a cut must be declared" begin
+        (; decomp) = _pairing_problem(3, _all_pairs(3))
+        undeclared(_values, _node) = [NonRobustCut(:another_type, MOI.LessThan(1.0))]
+        @test_throws "pass `cut_type = Symbol`" _solve_with_cuts(decomp, undeclared)
+    end
+end
+
+function test_non_robust_cuts_e2e()
+    test_non_robust_cuts_colgen()
+    test_non_robust_cuts_search()
+    test_non_robust_cuts_refused()
+end
