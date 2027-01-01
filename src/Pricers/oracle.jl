@@ -23,8 +23,9 @@ end
 What a pricing function set with [`set_pricer!`](@ref) returns.
 
 Fields:
-- `solutions`: the solutions found, each a vector with the value of every
-  variable, in the order of `query.costs`
+- `solutions`: the solutions found, each a vector of pairs `i => value`, where
+  `i` is the position of the variable in `query.costs`; a variable not listed is
+  at zero, and none is listed twice
 - `bound`: a bound on `sum(query.costs .* x)` valid for every solution `x` of
   the subproblem: a lower bound in minimization, an upper bound in
   maximization
@@ -44,7 +45,7 @@ value of the best one proves that no column is missing. With a weaker bound, the
 result stays valid but branch-and-price can end with `WEAK_DUAL_BOUND`.
 """
 struct OracleAnswer
-    solutions::Vector{Vector{Float64}}
+    solutions::Vector{Vector{Pair{Int,Float64}}}
     bound::Float64
 end
 
@@ -67,7 +68,8 @@ Inputs:
 - `solve`: takes an [`OracleQuery`](@ref) and returns an [`OracleAnswer`](@ref)
 - `decomp`: the decomposition, modified in place
 - `variables`: every original variable of one subproblem, each once; their
-  order is the one of the costs `solve` receives and of the solutions it returns
+  order is the one of the costs `solve` receives, and gives the positions used in
+  the solutions it returns
 
 Throws an `ArgumentError` if `variables` are not exactly the variables of one
 subproblem.
@@ -90,8 +92,8 @@ end
 
 for k in machines
     set_pricer!(decomp, [x[k, j] for j in jobs]) do query
-        values, value = solve_machine(k, query.costs)
-        return OracleAnswer([values], value)
+        taken, value = solve_machine(k, query.costs)
+        return OracleAnswer([[j => 1.0 for j in taken]], value)
     end
 end
 ```
@@ -159,7 +161,7 @@ function optimize_pricing_problem!(
     if isempty(answer.solutions)
         return _pricing_without_solution(sp_id, answer.bound, minimize)
     end
-    columns = [_oracle_column(sp_id, pricer, values) for values in answer.solutions]
+    columns = [_oracle_column(sp_id, pricer, solution) for solution in answer.solutions]
     best = minimize ? minimum : maximum
     value = best(column.solution.obj_value for column in columns)
     return PricingSolution(false, false, value, answer.bound, columns)
@@ -177,14 +179,14 @@ function _pricing_without_solution(sp_id, bound, minimize)
     return PricingSolution(is_infeasible, false, bound, bound, PricingPrimalSolution[])
 end
 
-function _oracle_column(sp_id, pricer, values)
-    if length(values) != length(pricer.variables)
-        throw(DimensionMismatch(
-            "The pricer of subproblem $sp_id returned a solution of " *
-            "$(length(values)) values for $(length(pricer.variables)) variables."
+function _oracle_column(sp_id, pricer, solution)
+    if !allunique(first.(solution))
+        throw(ArgumentError(
+            "The pricer of subproblem $sp_id returned a solution that lists a " *
+            "variable twice."
         ))
     end
-    value = sum(pricer.costs .* values)
-    entries = collect(zip(pricer.variables, values))
+    value = sum(pricer.costs[i] * v for (i, v) in solution; init = 0.0)
+    entries = [(pricer.variables[i], v) for (i, v) in solution]
     return PricingPrimalSolution(sp_id, _SpSolution(sp_id, value, entries))
 end

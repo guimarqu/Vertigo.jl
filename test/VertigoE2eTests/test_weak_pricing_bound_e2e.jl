@@ -30,7 +30,7 @@ function _bins_with_weak_pricer(nb_bins)
     set_pricer!(decomp, [x[K, 1], x[K, 2], y[K]]) do query
         i = argmin(query.costs[1:2])
         bound = sum(min.(query.costs[1:2], 0.0)) + min(query.costs[3], 0.0)
-        return OracleAnswer([[Float64(i == 1), Float64(i == 2), 1.0]], bound)
+        return OracleAnswer([[i => 1.0, 3 => 1.0]], bound)
     end
     return decomp
 end
