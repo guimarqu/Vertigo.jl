@@ -58,7 +58,7 @@ export add_pure_master_mapping!
 export add_coupling_constraint!, build
 
 # Cut separation
-export SeparatedCut
+export SeparatedCut, non_robust_cut_coefficient
 
 # Node given to the user callbacks
 export NodeInfo

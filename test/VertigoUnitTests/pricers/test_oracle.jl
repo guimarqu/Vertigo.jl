@@ -58,7 +58,7 @@ function test_oracle_pricer_query()
             queries = OracleQuery[]
             set_pricer!(decomp, [x[1, 3], x[1, 1], x[1, 2]]) do query
                 push!(queries, query)
-                return OracleAnswer([[3 => 2.0, 1 => 1.0]], 0.0)
+                return OracleAnswer([[3 => 2.0, 1 => 1.0]], 70.0)
             end
             # Costs of an earlier iteration are replaced.
             _set_costs!(decomp, sp_map[1], x, [1.0, 1.0, 1.0])
@@ -115,6 +115,18 @@ function test_oracle_pricer_answer()
         @testset "[oracle_pricer] neither a solution nor a bound, $name" begin
             @test_throws ArgumentError _price_answer(OracleAnswer([], unknown); sense)
         end
+    end
+
+    @testset "[oracle_pricer] refuses a bound that a solution beats" begin
+        # The best solutions are worth -3 and 4.
+        @test_throws "the bound is not valid" _price_answer(OracleAnswer(solutions, -2.9))
+        @test_throws "the bound is not valid" _price_answer(
+            OracleAnswer(solutions, 3.9); sense = MAX_SENSE
+        )
+    end
+
+    @testset "[oracle_pricer] takes integer values and an integer bound" begin
+        @test _price_answer(OracleAnswer([[2 => 1]], -3)).primal_bound ≈ -3.0 atol=1e-10
     end
 
     @testset "[oracle_pricer] solution with every variable at zero" begin

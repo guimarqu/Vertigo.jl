@@ -100,6 +100,22 @@ struct ActiveRobustCut{X}
 end
 
 # ────────────────────────────────────────────────────────────────────────────────────────
+# ACTIVE NON-ROBUST CUT
+# ────────────────────────────────────────────────────────────────────────────────────────
+
+"""
+    ActiveNonRobustCut{C}
+
+A non-robust cut currently active in the master LP. `cut` is the object of the
+user, which the pricer receives with its dual. Its coefficient in a column is
+read from the view of the column for the type `C`.
+"""
+struct ActiveNonRobustCut{C}
+    constraint_index::TaggedCI
+    cut::C
+end
+
+# ────────────────────────────────────────────────────────────────────────────────────────
 # SUBGRADIENT STATE
 # ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -153,7 +169,6 @@ Type parameters:
 mutable struct ColGenWorkspace{D<:AbstractDecomposition}
     decomp::D
     pool::ColumnPool
-    # TODO: support non-robust cuts
     eq_art_vars::Dict{TaggedCI,Tuple{MOI.VariableIndex,MOI.VariableIndex}}
     leq_art_vars::Dict{TaggedCI,MOI.VariableIndex}
     geq_art_vars::Dict{TaggedCI,MOI.VariableIndex}
@@ -167,6 +182,12 @@ mutable struct ColGenWorkspace{D<:AbstractDecomposition}
     # insertion of a column reads them.
     relaxed_branching_constraints::Vector{ActiveBranchingConstraint}
     robust_cuts::Vector{ActiveRobustCut}
+    # Each declared type C => Vector{ActiveNonRobustCut{C}}. Ordered, so that the
+    # rows of the master are the same from one Julia session to the next.
+    non_robust_cuts::OrderedDict{DataType,Any}
+    # The non-robust cuts with a nonzero dual at the current pricing point, each
+    # declared type C => Vector{Tuple{C,Float64}}.
+    priced_cuts::Dict{DataType,Any}
     smoothing_alpha::Float64
     max_cg_iterations::Int
     max_misprice_iterations::Int
@@ -220,11 +241,24 @@ function ColGenWorkspace(
         nothing,
         nothing, nothing,
         ActiveBranchingConstraint[], ActiveBranchingConstraint[], ActiveRobustCut[],
+        OrderedDict{DataType,Any}(), Dict{DataType,Any}(),
         config.smoothing_alpha, config.max_cg_iterations,
         config.max_misprice_iterations,
         config.subgradient_iterations, SubgradientState(),
         config.integer_objective === true, config.time_limit, time(), Inf
     )
+end
+
+"""
+    declare_cut_type!(ws, CutType)
+
+Let the master have non-robust cuts of type `CutType`. Declare it before the
+first column: each column gets its view for the declared types when it is
+generated, and the pricer's object is not kept.
+"""
+function declare_cut_type!(ws::ColGenWorkspace, ::Type{C}) where {C}
+    ws.non_robust_cuts[C] = ActiveNonRobustCut{C}[]
+    return nothing
 end
 
 # Core accessors
@@ -507,6 +541,9 @@ function _rows_with_artificial_vars(ws::ColGenWorkspace, phase::Phase0)
         push!(rows, (bc.constraint_index, cost))
     end
     for cut in ws.robust_cuts
+        push!(rows, (cut.constraint_index, cost))
+    end
+    for cuts in values(ws.non_robust_cuts), cut in cuts
         push!(rows, (cut.constraint_index, cost))
     end
     for (_sp_id, row) in convexity_ub_pairs(ws.decomp)

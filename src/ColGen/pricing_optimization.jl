@@ -25,15 +25,36 @@ Primal solution returned by a single pricing subproblem.
 Wraps the sparse variable–value pairs (`solution`) together with the
 subproblem identity (`sp_id`).
 
-`solution.obj_value` is the raw subproblem value `Σⱼ rc(zⱼ)·zⱼ`. A pricer
+`value` is the raw subproblem value: `Σⱼ rc(zⱼ)·zⱼ`, minus the duals of the
+non-robust cuts times their coefficients. A pricer
 returns raw subproblem values; the framework adds the fixed cost `fₖ` (by
 phase) and the convexity duals ν in [`column_reduced_cost`](@ref), from
 which the column generation loop decides whether the column improves.
+
+`solution` is `nothing` as long as only the value is known: reading the object
+of a pricer can be expensive. [`load_solution!`](@ref) reads it from `source`.
 """
-struct PricingPrimalSolution
-    sp_id::PricingSubproblemId
-    solution::_SpSolution
+mutable struct PricingPrimalSolution
+    const sp_id::PricingSubproblemId
+    const value::Float64
+    solution::Union{Nothing,_SpSolution}
+    const source::Any
 end
+
+function PricingPrimalSolution(sp_id, solution::_SpSolution)
+    return PricingPrimalSolution(sp_id, solution.obj_value, solution, nothing)
+end
+
+"""
+    load_solution!(sol) -> _SpSolution
+
+Return the solution of `sol` with its view for every declared type of non-robust
+cut, and read what is missing from its `source`.
+
+Call it before the next pricing: the source is read with the current costs.
+"""
+load_solution!(sol::PricingPrimalSolution) = load_solution!(sol, sol.source)
+load_solution!(sol::PricingPrimalSolution, ::Nothing) = sol.solution
 
 """
     PricingSolution
@@ -180,8 +201,10 @@ Return the reduced cost of the column `sol` in `phase`.
 A pricer returns raw subproblem values; the framework adds the fixed cost
 `fₖ` (by phase) and the convexity duals ν. The implicit setup variable
 `y_k = 1` adds its own reduced cost to the raw value:
-`sol.solution.obj_value + cost_phase(fₖ) − ν_lb − ν_ub`, with ν read from
+`sol.value + cost_phase(fₖ) − ν_lb − ν_ub`, with ν read from
 `mast_dual_sol`.
+
+An improving column is about to enter the master: its solution is loaded.
 
 A subproblem with a declared setup variable (see
 [`has_setup_variable`](@ref)) has no fixed cost, and the reduced cost of its
@@ -194,17 +217,26 @@ function column_reduced_cost(
 )
     sp_id = sol.sp_id
     if has_setup_variable(ws.decomp, sp_id)
+        if _is_improving(sol.value, is_minimization(ws))
+            load_solution!(sol)
+        elseif isnothing(sol.solution)
+            return sol.value
+        end
         # The solver's tolerance can leave tiny values in an empty column. No
         # convexity row limits its use: the master would multiply them at will.
         setup_value = round(solution_value(
             sol.solution, setup_variable(ws.decomp, sp_id)
         ))
-        return iszero(setup_value) ? 0.0 : sol.solution.obj_value
+        return iszero(setup_value) ? 0.0 : sol.value
     else
         ν_lb = _get_convexity_dual(mast_dual_sol, convexity_lb_pairs(ws.decomp), sp_id)
         ν_ub = _get_convexity_dual(mast_dual_sol, convexity_ub_pairs(ws.decomp), sp_id)
         fk = subproblem_fixed_cost(ws.decomp, sp_id)
-        return sol.solution.obj_value + _objective_cost(phase, fk) - ν_lb - ν_ub
+        reduced_cost = sol.value + _objective_cost(phase, fk) - ν_lb - ν_ub
+        if _is_improving(reduced_cost, is_minimization(ws))
+            load_solution!(sol)
+        end
+        return reduced_cost
     end
 end
 

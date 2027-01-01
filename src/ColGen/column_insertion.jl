@@ -25,7 +25,6 @@ function _column_row_coefficients(ws::ColGenWorkspace, sp_id, sol)
     coupling_coeffs = compute_column_coupling_coefficients(
         decomp, sp_id, sol
     )
-    # TODO: compute non-robust cut coefficients for new columns
 
     all_coeffs = Dict{TaggedCI,Float64}()
     for (tagged_ci, v) in coupling_coeffs
@@ -56,7 +55,36 @@ function _column_row_coefficients(ws::ColGenWorkspace, sp_id, sol)
         end
     end
 
+    for (cut_type, cuts) in ws.non_robust_cuts
+        _add_non_robust_coefficients!(all_coeffs, cuts, _cut_view(sol, cut_type))
+    end
+
     return all_coeffs
+end
+
+# Called once per type of cut: inside, the types of the cut and the view are known.
+function _add_non_robust_coefficients!(
+    all_coeffs, cuts::Vector{<:ActiveNonRobustCut}, view
+)
+    for active in cuts
+        coeff = non_robust_cut_coefficient(active.cut, view)
+        if !iszero(coeff)
+            all_coeffs[active.constraint_index] = coeff
+        end
+    end
+    return nothing
+end
+
+# Without its view, a column would enter the master without its coefficients.
+function _cut_view(sol, cut_type)
+    if !haskey(sol.cut_views, cut_type)
+        throw(ArgumentError(
+            "A column of subproblem $(subproblem_id(sol)) has no view for the " *
+            "cuts of type $cut_type: only the function given to `set_pricer!` " *
+            "can generate columns with non-robust cuts."
+        ))
+    end
+    return sol.cut_views[cut_type]
 end
 
 """
@@ -73,7 +101,7 @@ function _insert_column!(
     model = master_model(decomp)
 
     sp_id = pricing_sol.sp_id
-    sol = pricing_sol.solution
+    sol = load_solution!(pricing_sol)
 
     has_column(ws.pool, sp_id, sol) && return nothing
 
