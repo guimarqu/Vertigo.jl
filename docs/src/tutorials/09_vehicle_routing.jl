@@ -74,15 +74,16 @@ function all_routes()
 end
 
 arcs_of(route) = collect(zip([1; route], [route; 1]))
-columns_of_routes = [Float64.(in.(arcs, Ref(arcs_of(route)))) for route in all_routes()]
+columns_of_routes = [findall(in(arcs_of(route)), arcs) for route in all_routes()]
 length(columns_of_routes)
 
-# The function returns the route of least reduced cost:
+# Each column lists the positions of its arcs in `arcs`. The function returns the
+# route of least reduced cost:
 
 function cheapest_route(query)
-    reduced_cost(column) = sum(query.costs .* column)
+    reduced_cost(column) = sum(query.costs[column])
     best = argmin(reduced_cost, columns_of_routes)
-    return OracleAnswer([best], reduced_cost(best))
+    return OracleAnswer([[a => 1.0 for a in best]], reduced_cost(best))
 end
 
 function decompose()

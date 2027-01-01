@@ -58,7 +58,7 @@ function test_oracle_pricer_query()
             queries = OracleQuery[]
             set_pricer!(decomp, [x[1, 3], x[1, 1], x[1, 2]]) do query
                 push!(queries, query)
-                return OracleAnswer([[1.0, 0.0, 2.0]], 0.0)
+                return OracleAnswer([[3 => 2.0, 1 => 1.0]], 0.0)
             end
             # Costs of an earlier iteration are replaced.
             _set_costs!(decomp, sp_map[1], x, [1.0, 1.0, 1.0])
@@ -70,7 +70,8 @@ function test_oracle_pricer_query()
             # x[1, 3] = 1 and x[1, 2] = 2: 30 + 2 × 20.
             @test column.obj_value ≈ 70.0 atol=1e-10
             sp_var(j) = last(mapped_subproblem_var(decomp, x[1, j]))
-            @test Dict(nonzero_entries(column)) == Dict(sp_var(2) => 2.0, sp_var(3) => 1.0)
+            # Sorted by variable, whatever the order of the answer.
+            @test nonzero_entries(column) == [(sp_var(2), 2.0), (sp_var(3), 1.0)]
         end
     end
 
@@ -78,7 +79,7 @@ function test_oracle_pricer_query()
         decomp, sp_map, x, _ = _oracle_instance()
         set_pricer!(decomp, [x[1, j] for j in 1:3]) do query
             fill!(query.costs, 100.0)
-            return OracleAnswer([[1.0, 0.0, 0.0]], 0.0)
+            return OracleAnswer([[1 => 1.0]], 0.0)
         end
         _set_costs!(decomp, sp_map[1], x, [4.0, 0.0, 0.0])
         @test _price(decomp, sp_map[1]).primal_bound ≈ 4.0 atol=1e-10
@@ -87,7 +88,7 @@ end
 
 function test_oracle_pricer_answer()
     # Costs (2, -3, 5): the solutions are worth -3 and 4.
-    solutions = [[0.0, 1.0, 0.0], [1.0, 1.0, 1.0]]
+    solutions = [[2 => 1.0], [1 => 1.0, 2 => 1.0, 3 => 1.0]]
     for (name, sense, best, unknown) in
             [("minimization", MIN_SENSE, -3.0, -Inf), ("maximization", MAX_SENSE, 4.0, Inf)]
         @testset "[oracle_pricer] several solutions, $name" begin
@@ -116,8 +117,27 @@ function test_oracle_pricer_answer()
         end
     end
 
-    @testset "[oracle_pricer] solution of the wrong length" begin
-        @test_throws DimensionMismatch _price_answer(OracleAnswer([[1.0, 0.0]], 0.0))
+    @testset "[oracle_pricer] solution with every variable at zero" begin
+        result = _price_answer(OracleAnswer([[]], -3.0))
+        @test !result.is_infeasible
+        @test result.primal_bound ≈ 0.0 atol=1e-10
+        @test isempty(nonzero_entries(only(result.primal_sols).solution))
+    end
+
+    @testset "[oracle_pricer] a value of zero is no entry" begin
+        result = _price_answer(OracleAnswer([[1 => 0.0, 2 => 1.0]], -3.0))
+        column = only(result.primal_sols).solution
+        @test last.(nonzero_entries(column)) == [1.0]
+        @test column.obj_value ≈ -3.0 atol=1e-10
+    end
+
+    @testset "[oracle_pricer] refuses an index listed twice" begin
+        answer = OracleAnswer([[2 => 1.0, 2 => 1.0]], 0.0)
+        @test_throws ArgumentError _price_answer(answer)
+    end
+
+    @testset "[oracle_pricer] refuses an index that is no variable" begin
+        @test_throws BoundsError _price_answer(OracleAnswer([[4 => 1.0]], 0.0))
     end
 end
 

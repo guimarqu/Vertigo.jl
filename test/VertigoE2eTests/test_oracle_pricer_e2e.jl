@@ -13,7 +13,7 @@ end
 function _best_of(sets, query)
     value(set) = sum(query.costs .* set)
     best = query.sense == MOI.MIN_SENSE ? argmin(value, sets) : argmax(value, sets)
-    return OracleAnswer([best], value(best))
+    return OracleAnswer([[i => v for (i, v) in enumerate(best)]], value(best))
 end
 
 function _gap_with_oracles(inst, sense)
