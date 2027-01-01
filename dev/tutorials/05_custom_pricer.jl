@@ -28,11 +28,12 @@
 #   order you choose;
 # - `sense`: whether to minimise or maximise.
 #
-# It returns an `OracleAnswer(solutions, bound)`: some solutions, each a
-# vector of variable values in the same order, and a bound on
-# ``\sum_t \bar c_t z_t`` valid for every solution of the subproblem — its
-# optimal value, when the function solves it exactly. The costs hold no
-# convexity dual: Vertigo adds it.
+# It returns an `OracleAnswer(solutions, bound)`: some solutions, and a bound
+# on ``\sum_t \bar c_t z_t`` valid for every solution of the subproblem — its
+# optimal value, when the function solves it exactly. A solution lists only
+# the variables that are not zero, as pairs `i => value`, where `i` is the
+# position of the variable in `costs`. The costs hold no convexity dual:
+# Vertigo adds it.
 #
 # The function replaces the whole subproblem: the constraints of the
 # subproblem model are no longer checked, so the function must enforce
@@ -74,25 +75,25 @@ function solve_machine(k, costs)
             end
         end
     end
-    values = zeros(length(costs))
+    kept = Int[]
     c = capacity
     for t in reverse(eachindex(costs))
         if taken[t, c + 1]
-            values[t] = 1.0
+            push!(kept, t)
             c -= weight[t]
         end
     end
-    return values, sum(costs .* values)
+    return kept, sum(costs[kept])
 end
 nothing #hide
 
 # Before plugging it in, call it on hand-made costs: if every task had a
 # reduced cost of -1, machine 1 would take as many tasks as fit:
 
-values, value = solve_machine(1, fill(-1.0, length(tasks)))
-@assert value ≈ -sum(values) #hide
-@assert sum(data.weight[1, t] * values[t] for t in tasks) <= data.capacity[1] #hide
-(sum(values), value)
+kept, value = solve_machine(1, fill(-1.0, length(tasks)))
+@assert value ≈ -length(kept) #hide
+@assert sum(data.weight[1, kept]) <= data.capacity[1] #hide
+(length(kept), value)
 
 # ## Plugging it in
 #
@@ -110,8 +111,8 @@ end
 x = model[:x]
 for k in machines
     set_pricer!(decomposition, [x[k, t] for t in tasks]) do query
-        values, value = solve_machine(k, query.costs)
-        return OracleAnswer([values], value)
+        kept, value = solve_machine(k, query.costs)
+        return OracleAnswer([[t => 1.0 for t in kept]], value)
     end
 end
 optimizer = Vertigo.Optimizer(decomposition, HiGHS.Optimizer, ColGenConfig(silent = true))
