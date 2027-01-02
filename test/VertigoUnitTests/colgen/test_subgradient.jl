@@ -43,9 +43,7 @@ function test_subgradient_step()
         sp_id = PricingSubproblemId(1)
         z1 = only(z for z in subproblem_variables(ws.decomp, sp_id)
                   if original_cost(ws.decomp, sp_id, z) == 3.0)
-        column = Vertigo.ColGen.PricingPrimalSolution(
-            sp_id, Vertigo.Reformulation._SpSolution(sp_id, -1.0, [(z1, 1.0)])
-        )
+        column = Vertigo.Reformulation._SpSolution(sp_id, -1.0, [(z1, 1.0)])
         duals = Vertigo.ColGen._subgradient_master_result(
             Vertigo.ColGen.get_master(ws), ws
         ).dual_sol

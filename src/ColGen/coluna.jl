@@ -129,6 +129,7 @@ function optimize_pricing_problem! end
 function is_subproblem_optional end
 
 function get_primal_sols end
+function load_solution end
 function push_in_set! end
 function set_best_solution! end
 function column_reduced_cost end
@@ -292,22 +293,29 @@ function run_colgen_iteration!(context, phase, stage, ip_primal_sol, stab)
                 primal_sols = get_primal_sols(pricing_result)
                 nb_cols_pushed = 0
                 best_sol = nothing
+                best_column = nothing # `best_sol` once read.
                 best_rc = 0.0
                 for primal_sol in primal_sols # multi column generation support.
                     rc = column_reduced_cost(context, phase, primal_sol, mast_dual_sol)
-                    if isnothing(best_sol) || (is_min_sense ? rc < best_rc : rc > best_rc)
-                        best_sol, best_rc = primal_sol, rc
-                    end
+                    column = nothing
                     # Only a column whose reduced cost improves is a candidate for insertion
-                    # into the master.
+                    # into the master. Reading it can show that it is empty.
                     if _is_improving(rc, is_min_sense)
-                        if push_in_set!(generated_columns, primal_sol)
+                        column = load_solution(primal_sol)
+                        rc = column_reduced_cost(context, phase, column, mast_dual_sol)
+                        if _is_improving(rc, is_min_sense) && push_in_set!(generated_columns, column)
                             nb_cols_pushed += 1
                         end
                     end
+                    if isnothing(best_sol) || (is_min_sense ? rc < best_rc : rc > best_rc)
+                        best_sol, best_column, best_rc = primal_sol, column, rc
+                    end
                 end
                 if !isnothing(best_sol)
-                    set_best_solution!(generated_columns, sp_id, best_sol)
+                    if isnothing(best_column)
+                        best_column = load_solution(best_sol)
+                    end
+                    set_best_solution!(generated_columns, sp_id, best_column)
                 end
 
                 # Updates the initial bound if the pricing subproblem result has a dual bound.

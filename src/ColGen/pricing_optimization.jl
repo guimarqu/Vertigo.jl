@@ -20,10 +20,7 @@ pricing_strategy_iterate(s::DefaultPricingStrategy, state) = iterate(s.pricing_s
 """
     PricingPrimalSolution
 
-Primal solution returned by a single pricing subproblem.
-
-Wraps the sparse variable–value pairs (`solution`) together with the
-subproblem identity (`sp_id`).
+Solution returned by the pricing of subproblem `sp_id`, before it is read.
 
 `value` is the raw subproblem value: `Σⱼ rc(zⱼ)·zⱼ`, minus the duals of the
 non-robust cuts times their coefficients. A pricer
@@ -31,30 +28,29 @@ returns raw subproblem values; the framework adds the fixed cost `fₖ` (by
 phase) and the convexity duals ν in [`column_reduced_cost`](@ref), from
 which the column generation loop decides whether the column improves.
 
-`solution` is `nothing` as long as only the value is known: reading the object
-of a pricer can be expensive. [`load_solution!`](@ref) reads it from `source`.
+`source` is what [`load_solution`](@ref) reads the solution from: the solution
+itself, or the object of a pricer, which can be expensive to read.
 """
-mutable struct PricingPrimalSolution
-    const sp_id::PricingSubproblemId
-    const value::Float64
-    solution::Union{Nothing,_SpSolution}
-    const source::Any
+struct PricingPrimalSolution{S}
+    sp_id::PricingSubproblemId
+    value::Float64
+    source::S
 end
 
 function PricingPrimalSolution(sp_id, solution::_SpSolution)
-    return PricingPrimalSolution(sp_id, solution.obj_value, solution, nothing)
+    return PricingPrimalSolution(sp_id, solution.obj_value, solution)
 end
 
 """
-    load_solution!(sol) -> _SpSolution
+    load_solution(sol) -> _SpSolution
 
-Return the solution of `sol` with its view for every declared type of non-robust
-cut, and read what is missing from its `source`.
+Read the solution of `sol`, with its view for every declared type of non-robust
+cut.
 
 Call it before the next pricing: the source is read with the current costs.
 """
-load_solution!(sol::PricingPrimalSolution) = load_solution!(sol, sol.source)
-load_solution!(sol::PricingPrimalSolution, ::Nothing) = sol.solution
+load_solution(sol::PricingPrimalSolution) = load_solution(sol, sol.source)
+load_solution(_sol, solution::_SpSolution) = solution
 
 """
     PricingSolution
@@ -100,12 +96,12 @@ See also [`GeneratedColumns`](@ref), which accumulates only the
 *improving* solutions across all subproblems within one column
 generation iteration.
 """
-struct PricingSolution
+struct PricingSolution{P<:PricingPrimalSolution}
     is_infeasible::Bool
     is_unbounded::Bool
     primal_bound::Float64
     dual_bound::Float64
-    primal_sols::Vector{PricingPrimalSolution}
+    primal_sols::Vector{P}
 end
 
 is_infeasible(sol::PricingSolution) = sol.is_infeasible
@@ -126,26 +122,27 @@ Unlike [`PricingSolution`](@ref), which is the raw output of a single
 subproblem call (including infeasibility flags and bounds),
 `GeneratedColumns` retains in `collection` only the solutions whose reduced
 cost is improving. These are the columns that will be inserted into the
-restricted master problem.
+restricted master problem. All its solutions are read: they do not depend on the
+pricer anymore.
 
 Columns are added via [`push_in_set!`](@ref). The column generation loop
 calls it only for columns whose [`column_reduced_cost`](@ref) improves.
 
-`best_solutions` holds, for each subproblem, the pricing solution of best
+`best_solutions` holds, for each subproblem, the solution of best
 reduced cost, improving or not, set with [`set_best_solution!`](@ref). The
 smoothing reads the subgradient of the Lagrangian function from them.
 """
 struct GeneratedColumns
-    collection::Vector{PricingPrimalSolution}
-    best_solutions::Dict{PricingSubproblemId,PricingPrimalSolution}
+    collection::Vector{_SpSolution}
+    best_solutions::Dict{PricingSubproblemId,_SpSolution}
 end
 
 GeneratedColumns(collection) = GeneratedColumns(
-    collection, Dict{PricingSubproblemId,PricingPrimalSolution}()
+    collection, Dict{PricingSubproblemId,_SpSolution}()
 )
 
 function set_of_columns(::ColGenWorkspace)
-    return GeneratedColumns(PricingPrimalSolution[])
+    return GeneratedColumns(_SpSolution[])
 end
 
 """
@@ -156,7 +153,7 @@ Add the column `sol` to `set` and return `true`.
 It does not filter: the column generation loop decides beforehand, from
 [`column_reduced_cost`](@ref), whether the column improves.
 """
-function push_in_set!(set::GeneratedColumns, sol::PricingPrimalSolution)
+function push_in_set!(set::GeneratedColumns, sol::_SpSolution)
     push!(set.collection, sol)
     return true
 end
@@ -164,10 +161,10 @@ end
 """
     set_best_solution!(set, sp_id, sol)
 
-Record `sol` as the pricing solution of best reduced cost of subproblem
+Record `sol` as the solution of best reduced cost of subproblem
 `sp_id` in this iteration.
 """
-function set_best_solution!(set::GeneratedColumns, sp_id, sol::PricingPrimalSolution)
+function set_best_solution!(set::GeneratedColumns, sp_id, sol::_SpSolution)
     set.best_solutions[sp_id] = sol
     return nothing
 end
@@ -196,48 +193,51 @@ end
 """
     column_reduced_cost(ws, phase, sol, mast_dual_sol) -> Float64
 
-Return the reduced cost of the column `sol` in `phase`.
+Return the reduced cost of `sol` in `phase`, from its value alone for a
+[`PricingPrimalSolution`](@ref), which it does not read.
 
 A pricer returns raw subproblem values; the framework adds the fixed cost
 `fₖ` (by phase) and the convexity duals ν. The implicit setup variable
 `y_k = 1` adds its own reduced cost to the raw value:
-`sol.value + cost_phase(fₖ) − ν_lb − ν_ub`, with ν read from
-`mast_dual_sol`.
-
-An improving column is about to enter the master: its solution is loaded.
+`value + cost_phase(fₖ) − ν_lb − ν_ub`, with ν read from `mast_dual_sol`.
 
 A subproblem with a declared setup variable (see
 [`has_setup_variable`](@ref)) has no fixed cost, and the reduced cost of its
 setup variable already holds `−ν_lb − ν_ub`: the raw value is returned as is.
-When the setup variable is 0, the column is empty and its reduced cost is 0.
+When the setup variable is 0, the column is empty and its reduced cost is 0: only
+a solution that has been read tells it.
 """
 function column_reduced_cost(
     ws::ColGenWorkspace, phase::CGPhase, sol::PricingPrimalSolution,
     mast_dual_sol::MasterDualSolution
 )
+    return _reduced_cost_from_value(ws, phase, sol.sp_id, sol.value, mast_dual_sol)
+end
+
+function column_reduced_cost(
+    ws::ColGenWorkspace, phase::CGPhase, sol::_SpSolution,
+    mast_dual_sol::MasterDualSolution
+)
     sp_id = sol.sp_id
     if has_setup_variable(ws.decomp, sp_id)
-        if _is_improving(sol.value, is_minimization(ws))
-            load_solution!(sol)
-        elseif isnothing(sol.solution)
-            return sol.value
-        end
         # The solver's tolerance can leave tiny values in an empty column. No
         # convexity row limits its use: the master would multiply them at will.
-        setup_value = round(solution_value(
-            sol.solution, setup_variable(ws.decomp, sp_id)
-        ))
-        return iszero(setup_value) ? 0.0 : sol.value
-    else
-        ν_lb = _get_convexity_dual(mast_dual_sol, convexity_lb_pairs(ws.decomp), sp_id)
-        ν_ub = _get_convexity_dual(mast_dual_sol, convexity_ub_pairs(ws.decomp), sp_id)
-        fk = subproblem_fixed_cost(ws.decomp, sp_id)
-        reduced_cost = sol.value + _objective_cost(phase, fk) - ν_lb - ν_ub
-        if _is_improving(reduced_cost, is_minimization(ws))
-            load_solution!(sol)
+        setup_value = round(solution_value(sol, setup_variable(ws.decomp, sp_id)))
+        if iszero(setup_value)
+            return 0.0
         end
-        return reduced_cost
     end
+    return _reduced_cost_from_value(ws, phase, sp_id, sol.obj_value, mast_dual_sol)
+end
+
+function _reduced_cost_from_value(ws, phase, sp_id, value, mast_dual_sol)
+    if has_setup_variable(ws.decomp, sp_id)
+        return value
+    end
+    ν_lb = _get_convexity_dual(mast_dual_sol, convexity_lb_pairs(ws.decomp), sp_id)
+    ν_ub = _get_convexity_dual(mast_dual_sol, convexity_ub_pairs(ws.decomp), sp_id)
+    fk = subproblem_fixed_cost(ws.decomp, sp_id)
+    return value + _objective_cost(phase, fk) - ν_lb - ν_ub
 end
 
 # ── Optional subproblem ───────────────────────────────────────────────────────

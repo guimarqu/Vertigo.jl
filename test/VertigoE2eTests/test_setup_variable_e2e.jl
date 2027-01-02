@@ -5,7 +5,7 @@
 using Vertigo.ColGen: get_master, _compute_sp_reduced_costs, _insert_column!,
     setup_stabilization!, update_stabilization_after_master_optim!,
     check_misprice, column_reduced_cost, compute_dual_bound,
-    _lagrangian_subgradient, PricingPrimalSolution, GeneratedColumns,
+    _lagrangian_subgradient, GeneratedColumns,
     MasterDualSolution, DualMoiSolution, Phase1, Phase2
 using Vertigo.Reformulation: _SpSolution
 
@@ -95,9 +95,7 @@ function test_setup_variable_column_reduced_cost()
             ws, sp_id, y, z, _, dual_sol = _setup_variable_instance()
             # Raw value of the column y = z1 = 1, by hand: 3 - 3.5.
             sol = _SpSolution(sp_id, -0.5, [(y, 1.0), (z[1], 1.0)])
-            rc = column_reduced_cost(
-                ws, phase, PricingPrimalSolution(sp_id, sol), dual_sol
-            )
+            rc = column_reduced_cost(ws, phase, sol, dual_sol)
             @test rc ≈ -0.5 atol = 1e-10
         end
     end
@@ -107,9 +105,7 @@ function test_setup_variable_column_reduced_cost()
         ws, sp_id, _, z, _, dual_sol = _setup_variable_instance()
         # Raw value, by hand: -3.5 × 1e-6.
         sol = _SpSolution(sp_id, -3.5e-6, [(z[1], 1e-6)])
-        rc = column_reduced_cost(
-            ws, Phase2(), PricingPrimalSolution(sp_id, sol), dual_sol
-        )
+        rc = column_reduced_cost(ws, Phase2(), sol, dual_sol)
         @test rc ≈ 0.0 atol = 1e-10
     end
 end
@@ -128,7 +124,7 @@ function test_setup_variable_column_insertion()
     @testset "[setup_variable] a used copy has coefficient 1 in the convexity rows" begin
         ws, sp_id, y, z, rows, _ = _setup_variable_instance()
         sol = _SpSolution(sp_id, -0.5, [(y, 1.0), (z[1], 1.0)])
-        col = _insert_column!(ws, Phase2(), PricingPrimalSolution(sp_id, sol))
+        col = _insert_column!(ws, Phase2(), sol)
         master = master_model(ws.decomp)
         @test _row_coefficient(master, rows.conv_lb, col) ≈ 1.0 atol = 1e-10
         @test _row_coefficient(master, rows.conv_ub, col) ≈ 1.0 atol = 1e-10
@@ -137,7 +133,7 @@ function test_setup_variable_column_insertion()
     @testset "[setup_variable] the empty column is not a copy" begin
         ws, sp_id, _, _, rows, _ = _setup_variable_instance()
         sol = _SpSolution(sp_id, 0.0, Tuple{MOI.VariableIndex,Float64}[])
-        col = _insert_column!(ws, Phase2(), PricingPrimalSolution(sp_id, sol))
+        col = _insert_column!(ws, Phase2(), sol)
         master = master_model(ws.decomp)
         @test _row_coefficient(master, rows.conv_lb, col) ≈ 0.0 atol = 1e-10
         @test _row_coefficient(master, rows.conv_ub, col) ≈ 0.0 atol = 1e-10
@@ -178,7 +174,7 @@ function test_setup_variable_misprice()
         # It improves, so there is no misprice. Counting ν once more would
         # give -0.5 - 1 + 3 = 1.5, which does not improve.
         sol = _SpSolution(sp_id, -0.5, [(y, 1.0), (z[1], 1.0)])
-        columns = GeneratedColumns([PricingPrimalSolution(sp_id, sol)])
+        columns = GeneratedColumns([sol])
         @test check_misprice(stab, columns, dual_sol) == false
     end
 end

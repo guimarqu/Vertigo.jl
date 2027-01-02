@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 
 using Vertigo.ColGen: PricingSubproblem, ExactStage, get_pricing_subprob_optimizer,
-    optimize_pricing_problem!
+    optimize_pricing_problem!, load_solution
 using Vertigo.Reformulation: mapped_subproblem_var
 
 # Two subproblems, x[1, :] and x[2, :], and a pure master variable w.
@@ -63,7 +63,7 @@ function test_oracle_pricer_query()
             # Costs of an earlier iteration are replaced.
             _set_costs!(decomp, sp_map[1], x, [1.0, 1.0, 1.0])
             _set_costs!(decomp, sp_map[1], x, [10.0, 20.0, 30.0])
-            column = only(_price(decomp, sp_map[1]).primal_sols).solution
+            column = load_solution(only(_price(decomp, sp_map[1]).primal_sols))
 
             @test only(queries).costs == [30.0, 10.0, 20.0]
             @test only(queries).sense == sense
@@ -133,12 +133,12 @@ function test_oracle_pricer_answer()
         result = _price_answer(OracleAnswer([[]], -3.0))
         @test !result.is_infeasible
         @test result.primal_bound ≈ 0.0 atol=1e-10
-        @test isempty(nonzero_entries(only(result.primal_sols).solution))
+        @test isempty(nonzero_entries(load_solution(only(result.primal_sols))))
     end
 
     @testset "[oracle_pricer] a value of zero is no entry" begin
         result = _price_answer(OracleAnswer([[1 => 0.0, 2 => 1.0]], -3.0))
-        column = only(result.primal_sols).solution
+        column = load_solution(only(result.primal_sols))
         @test last.(nonzero_entries(column)) == [1.0]
         @test column.obj_value ≈ -3.0 atol=1e-10
     end

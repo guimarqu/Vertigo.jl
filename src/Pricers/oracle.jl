@@ -82,8 +82,8 @@ Return the value the pricer found for `solution`: the costs of its variables,
 minus the dual of each non-robust cut times its coefficient. It holds neither the
 fixed cost nor the convexity duals.
 
-`nothing`, the default, lets Vertigo compute it. With a value, Vertigo reads
-nothing else from a solution that does not improve.
+`nothing`, the default, lets Vertigo compute it, which reads every solution. With
+a value, Vertigo reads only the solutions that improve and the best one.
 """
 pricer_reduced_cost(_solution) = nothing
 
@@ -271,42 +271,29 @@ function _oracle_column(sp_id, pricer, cuts, solution)
     source = OracleSolution(pricer, cuts, solution)
     reduced_cost = pricer_reduced_cost(solution)
     if !isnothing(reduced_cost)
-        return PricingPrimalSolution(sp_id, reduced_cost, nothing, source)
+        return PricingPrimalSolution(sp_id, Float64(reduced_cost), source)
     end
     pairs = _solution_pairs(sp_id, solution)
-    # The value needs no other view: `load_solution!` adds them to a column that
-    # enters the master.
-    cut_views = _cut_views(solution, (C for (C, priced) in cuts if !isempty(priced)))
+    cut_views = _cut_views(solution, keys(cuts))
     value, _ = _value_and_scale(source, pairs, cut_views)
     return PricingPrimalSolution(
-        sp_id, value, _sp_solution(sp_id, value, pricer, pairs, cut_views), source
+        sp_id, _sp_solution(sp_id, value, pricer, pairs, cut_views)
     )
 end
 
-function load_solution!(column::PricingPrimalSolution, source::OracleSolution)
-    if isnothing(column.solution)
-        sp_id = column.sp_id
-        pairs = _solution_pairs(sp_id, source.solution)
-        cut_views = _cut_views(source.solution, keys(source.cuts))
-        value, scale = _value_and_scale(source, pairs, cut_views)
-        if abs(value - column.value) > PRICER_VALUE_RTOL * max(1.0, scale)
-            throw(ArgumentError(
-                "The pricer of subproblem $sp_id gave the reduced cost " *
-                "$(column.value) to a solution worth $value with its costs and " *
-                "the duals of the non-robust cuts."
-            ))
-        end
-        column.solution = _sp_solution(
-            sp_id, column.value, source.pricer, pairs, cut_views
-        )
-    else
-        for cut_type in keys(source.cuts)
-            get!(column.solution.cut_views, cut_type) do
-                column_repr_for_non_robust_cut(cut_type, source.solution)
-            end
-        end
+function load_solution(column::PricingPrimalSolution, source::OracleSolution)
+    sp_id = column.sp_id
+    pairs = _solution_pairs(sp_id, source.solution)
+    cut_views = _cut_views(source.solution, keys(source.cuts))
+    value, scale = _value_and_scale(source, pairs, cut_views)
+    if abs(value - column.value) > PRICER_VALUE_RTOL * max(1.0, scale)
+        throw(ArgumentError(
+            "The pricer of subproblem $sp_id gave the reduced cost " *
+            "$(column.value) to a solution worth $value with its costs and " *
+            "the duals of the non-robust cuts."
+        ))
     end
-    return column.solution
+    return _sp_solution(sp_id, column.value, source.pricer, pairs, cut_views)
 end
 
 function _solution_pairs(sp_id, solution)

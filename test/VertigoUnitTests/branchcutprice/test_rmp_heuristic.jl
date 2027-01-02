@@ -57,9 +57,7 @@ function _rmp_heuristic_space(cost, columns_tasks)
     sols = map(columns_tasks) do (k, tasks)
         sp_id = PricingSubproblemId(k)
         entries = [(subproblem_variables(decomp, sp_id)[t], 1.0) for t in tasks]
-        Vertigo.ColGen.PricingPrimalSolution(
-            sp_id, Vertigo.Reformulation._SpSolution(sp_id, 0.0, entries)
-        )
+        Vertigo.Reformulation._SpSolution(sp_id, 0.0, entries)
     end
     Vertigo.ColGen.insert_columns!(
         space.ws, Phase0(), Vertigo.ColGen.GeneratedColumns(sols)

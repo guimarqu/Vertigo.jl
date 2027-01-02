@@ -221,9 +221,7 @@ function _insert_external_solution!(
 )
     decomp = bp_decomp(space.ws)
     pool = bp_pool(space.ws)
-    new_columns = ColGen.GeneratedColumns([
-        ColGen.PricingPrimalSolution(subproblem_id(sol), sol) for sol in copies
-    ])
+    new_columns = ColGen.GeneratedColumns(copies)
     # Outside of column generation, the master has the original costs, as in
     # Phase 0.
     ColGen.insert_columns!(space.ws, ColGen.Phase0(), new_columns)
