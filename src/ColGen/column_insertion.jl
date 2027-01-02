@@ -88,20 +88,18 @@ function _cut_view(sol, cut_type)
 end
 
 """
-    _insert_column!(ws, phase, pricing_sol) → Union{MOI.VariableIndex, Nothing}
+    _insert_column!(ws, phase, sol) → Union{MOI.VariableIndex, Nothing}
 
 Insert a single column into the master. Returns the new column variable
 index, or `nothing` if the column was already in the pool.
 """
 function _insert_column!(
-    ws::ColGenWorkspace, phase::CGPhase,
-    pricing_sol::PricingPrimalSolution
+    ws::ColGenWorkspace, phase::CGPhase, sol::_SpSolution
 )
     decomp = ws.decomp
     model = master_model(decomp)
 
-    sp_id = pricing_sol.sp_id
-    sol = load_solution!(pricing_sol)
+    sp_id = sol.sp_id
 
     has_column(ws.pool, sp_id, sol) && return nothing
 
@@ -145,8 +143,8 @@ function insert_columns!(
     columns::GeneratedColumns
 )
     cols_inserted = 0
-    for pricing_sol in columns.collection
-        col_var = _insert_column!(ws, phase, pricing_sol)
+    for sol in columns.collection
+        col_var = _insert_column!(ws, phase, sol)
         if !isnothing(col_var)
             cols_inserted += 1
         end

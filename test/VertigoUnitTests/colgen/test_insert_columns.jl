@@ -152,10 +152,7 @@ function test_insert_columns_single_column()
         # Column: z1 = 1.0
         # cost = 3.0, c1 = 2.0, c2 = 1.0, branching(x₁) = 1.0
         sol = Vertigo.Reformulation._SpSolution(PricingSubproblemId(1), 3.0, [(refs.z1, 1.0)])
-        pricing_sol = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol
-        )
-        columns = Vertigo.ColGen.GeneratedColumns([pricing_sol])
+        columns = Vertigo.ColGen.GeneratedColumns([sol])
 
         n = Vertigo.ColGen.insert_columns!(ws, Phase0(), columns)
 
@@ -181,14 +178,8 @@ function test_insert_columns_two_columns()
         sol_a = Vertigo.Reformulation._SpSolution(PricingSubproblemId(1), 3.0, [(refs.z1, 1.0)])
         sol_b = Vertigo.Reformulation._SpSolution(PricingSubproblemId(1), 5.0, [(refs.z2, 1.0)])
 
-        pricing_a = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol_a
-        )
-        pricing_b = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol_b
-        )
         columns = Vertigo.ColGen.GeneratedColumns(
-            [pricing_a, pricing_b]
+            [sol_a, sol_b]
         )
 
         n = Vertigo.ColGen.insert_columns!(ws, Phase0(), columns)
@@ -225,19 +216,16 @@ function test_insert_columns_duplicate_skipped()
         ws, refs = build_insert_columns_context()
 
         sol = Vertigo.Reformulation._SpSolution(PricingSubproblemId(1), 3.0, [(refs.z1, 1.0)])
-        pricing_sol = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol
-        )
 
         n1 = Vertigo.ColGen.insert_columns!(
             ws, Phase0(),
-            Vertigo.ColGen.GeneratedColumns([pricing_sol])
+            Vertigo.ColGen.GeneratedColumns([sol])
         )
         @test n1 == 1
 
         n2 = Vertigo.ColGen.insert_columns!(
             ws, Phase0(),
-            Vertigo.ColGen.GeneratedColumns([pricing_sol])
+            Vertigo.ColGen.GeneratedColumns([sol])
         )
         @test n2 == 0
         @test length(ws.pool.by_column_var) == 1
@@ -256,10 +244,7 @@ function test_insert_columns_mixed_sp_variables()
         sol = Vertigo.Reformulation._SpSolution(
             PricingSubproblemId(1), 13.0, [(refs.z1, 1.0), (refs.z2, 2.0)]
         )
-        pricing_sol = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol
-        )
-        columns = Vertigo.ColGen.GeneratedColumns([pricing_sol])
+        columns = Vertigo.ColGen.GeneratedColumns([sol])
 
         n = Vertigo.ColGen.insert_columns!(ws, Phase0(), columns)
         @test n == 1
@@ -280,10 +265,7 @@ function test_insert_columns_pool_records_original_cost()
         ws, refs = build_insert_columns_context()
 
         sol = Vertigo.Reformulation._SpSolution(PricingSubproblemId(1), 3.0, [(refs.z1, 1.0)])
-        pricing_sol = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol
-        )
-        columns = Vertigo.ColGen.GeneratedColumns([pricing_sol])
+        columns = Vertigo.ColGen.GeneratedColumns([sol])
 
         Vertigo.ColGen.insert_columns!(ws, Phase0(), columns)
 
@@ -299,7 +281,7 @@ function test_insert_columns_empty_set()
     @testset "[insert_columns] empty column set" begin
         ws, _ = build_insert_columns_context()
 
-        columns = Vertigo.ColGen.GeneratedColumns(Vertigo.ColGen.PricingPrimalSolution[])
+        columns = Vertigo.ColGen.GeneratedColumns(Vertigo.Reformulation._SpSolution[])
         n = Vertigo.ColGen.insert_columns!(ws, Phase0(), columns)
 
         @test n == 0
@@ -319,11 +301,8 @@ function test_insert_column_returns_var()
         sol = Vertigo.Reformulation._SpSolution(
             PricingSubproblemId(1), 3.0, [(refs.z1, 1.0)]
         )
-        pricing_sol = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol
-        )
 
-        col_var = Vertigo.ColGen._insert_column!(ws, Phase0(), pricing_sol)
+        col_var = Vertigo.ColGen._insert_column!(ws, Phase0(), sol)
 
         @test col_var isa MOI.VariableIndex
         @test length(ws.pool.by_column_var) == 1
@@ -343,14 +322,11 @@ function test_insert_column_duplicate_returns_nothing()
         sol = Vertigo.Reformulation._SpSolution(
             PricingSubproblemId(1), 3.0, [(refs.z1, 1.0)]
         )
-        pricing_sol = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol
-        )
 
-        col_var1 = Vertigo.ColGen._insert_column!(ws, Phase0(), pricing_sol)
+        col_var1 = Vertigo.ColGen._insert_column!(ws, Phase0(), sol)
         @test col_var1 isa MOI.VariableIndex
 
-        col_var2 = Vertigo.ColGen._insert_column!(ws, Phase0(), pricing_sol)
+        col_var2 = Vertigo.ColGen._insert_column!(ws, Phase0(), sol)
         @test col_var2 === nothing
         @test length(ws.pool.by_column_var) == 1
     end
@@ -364,11 +340,8 @@ function test_insert_column_phase1_zero_cost()
         sol = Vertigo.Reformulation._SpSolution(
             PricingSubproblemId(1), 3.0, [(refs.z1, 1.0)]
         )
-        pricing_sol = Vertigo.ColGen.PricingPrimalSolution(
-            PricingSubproblemId(1), sol
-        )
 
-        col_var = Vertigo.ColGen._insert_column!(ws, Phase1(), pricing_sol)
+        col_var = Vertigo.ColGen._insert_column!(ws, Phase1(), sol)
 
         @test col_var isa MOI.VariableIndex
         @test _obj_coeff(model, col_var) ≈ 0.0

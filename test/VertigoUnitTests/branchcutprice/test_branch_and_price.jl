@@ -45,9 +45,7 @@ function visit_nodes_with_relaxed_rows(max_relaxed_branching_rows, expected_rela
 
     function add_column!(sp_vars)
         sol = Vertigo.Reformulation._SpSolution(sp_id, -1.0, [(var, 1.0) for var in sp_vars])
-        return Vertigo.ColGen._insert_column!(
-            ws, Vertigo.ColGen.Phase2(), Vertigo.ColGen.PricingPrimalSolution(sp_id, sol)
-        )
+        return Vertigo.ColGen._insert_column!(ws, Vertigo.ColGen.Phase2(), sol)
     end
     function branch_on(node, sp_var)
         orig_var = Vertigo.Reformulation.mapped_original_var(ws.decomp, sp_id, sp_var)
@@ -551,10 +549,7 @@ function test_branch_and_price()
         # A column using the branched variable once, generated while the
         # constraint is not active: its coefficient there is 1.0.
         sol = Vertigo.Reformulation._SpSolution(sp_id, -1.0, [(sp_var, 1.0)])
-        col_var = Vertigo.ColGen._insert_column!(
-            ws, Vertigo.ColGen.Phase2(),
-            Vertigo.ColGen.PricingPrimalSolution(sp_id, sol)
-        )
+        col_var = Vertigo.ColGen._insert_column!(ws, Vertigo.ColGen.Phase2(), sol)
 
         Vertigo.TreeSearch.transition!(space, root, up)
         Vertigo.BranchCutPrice._rebuild_branching_constraints!(space)

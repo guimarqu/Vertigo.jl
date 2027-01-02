@@ -11,7 +11,7 @@ using Vertigo.Branching: SBProbeResult, SBCandidateResult,
     MultiPhaseStrongBranching, CGProbePhase, select_branching_variable,
     BranchingResult, branching_ok,
     DefaultBranchingContext, LPProbePhase, probe_candidate
-using Vertigo.ColGen: max_cg_iterations, _insert_column!, PricingPrimalSolution,
+using Vertigo.ColGen: max_cg_iterations, _insert_column!,
     solve_master_lp!
 using Vertigo.Reformulation: get_primal_solution, subproblem_variables, _SpSolution
 
@@ -248,7 +248,7 @@ function _space_with_missing_columns()
         sp_id = PricingSubproblemId(k)
         z = sort(collect(subproblem_variables(bp_decomp(space.ws), sp_id)); by=v -> v.value)
         sol = _SpSolution(sp_id, 0.0, [(z[t], 1.0) for t in tasks])
-        _insert_column!(space.ws, Phase2(), PricingPrimalSolution(sp_id, sol))
+        _insert_column!(space.ws, Phase2(), sol)
     end
     return space
 end

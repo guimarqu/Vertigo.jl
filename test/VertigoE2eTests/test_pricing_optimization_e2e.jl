@@ -80,7 +80,7 @@ function test_pricing_optimization_e2e()
 
         # Subproblem optimum, by hand: z1 = 1, value -20, without fk nor ν.
         column = only(get_primal_sols(result))
-        @test column.solution.obj_value ≈ -20.0 atol = 1e-6
+        @test column.value ≈ -20.0 atol = 1e-6
     end
 
     # A column of raw subproblem value -5, as z2 = 1 would give.
@@ -103,11 +103,10 @@ function test_pricing_optimization_e2e()
     @testset "[pricing_optimization] push_in_set! adds the column" begin
         sp_id = PricingSubproblemId(1)
         sol = _SpSolution(sp_id, -5.0, Tuple{MOI.VariableIndex,Float64}[])
-        column = PricingPrimalSolution(sp_id, sol)
-        set = GeneratedColumns(PricingPrimalSolution[])
+        set = GeneratedColumns(_SpSolution[])
 
-        @test push_in_set!(set, column)
-        @test only(set.collection) === column
+        @test push_in_set!(set, sol)
+        @test only(set.collection) === sol
     end
 
     @testset "[dual_bounds] bound from the raw subproblem value, fk and ν nonzero" begin

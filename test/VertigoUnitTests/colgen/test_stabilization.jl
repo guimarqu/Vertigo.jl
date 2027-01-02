@@ -8,7 +8,7 @@ using Vertigo.ColGen: WentgesSmoothing, NoStabilization,
     check_misprice, update_stabilization_after_misprice!,
     update_stabilization_after_iter!, _convex_combination,
     MasterDualSolution, DualMoiSolution, GeneratedColumns,
-    PricingPrimalSolution, _SpSolution, get_master,
+    _SpSolution, get_master,
     _get_convexity_dual, _dual_value, _compute_sp_reduced_costs,
     Phase0, Phase1, Phase2, TaggedCI,
     ActiveRobustCut, ActiveBranchingConstraint, _lagrangian_subgradient,
@@ -314,7 +314,7 @@ function test_bound_improvement_updates_center()
     update_stabilization_after_master_optim!(stab, Phase0(), dual1)
 
     sep_dual = _make_dual_sol(5.0)
-    gen_cols = GeneratedColumns(PricingPrimalSolution[])
+    gen_cols = GeneratedColumns(_SpSolution[])
 
     # For minimization, improving means pseudo_db > best_lagrangian_bound
     update_stabilization_after_pricing_optim!(
@@ -333,7 +333,7 @@ function test_no_improvement_keeps_center()
     update_stabilization_after_master_optim!(stab, Phase0(), dual1)
 
     sep_dual = _make_dual_sol(5.0)
-    gen_cols = GeneratedColumns(PricingPrimalSolution[])
+    gen_cols = GeneratedColumns(_SpSolution[])
 
     # First call sets bound to 10.0
     update_stabilization_after_pricing_optim!(
@@ -356,7 +356,7 @@ function test_misprice_inactive()
     stab = setup_stabilization!(ws, master)
     stab.cur_smooth_dual_sol_coeff = 0.0
 
-    gen_cols = GeneratedColumns(PricingPrimalSolution[])
+    gen_cols = GeneratedColumns(_SpSolution[])
     dual = _make_dual_sol(0.0)
     @test check_misprice(stab, gen_cols, dual) == false
 end
@@ -418,7 +418,7 @@ function test_misprice_original_cost()
 
             sp_id = PricingSubproblemId(1)
             sol = _SpSolution(sp_id, 0.0, [(MOI.VariableIndex(1), 1.0)])
-            columns = GeneratedColumns([PricingPrimalSolution(sp_id, sol)])
+            columns = GeneratedColumns([sol])
 
             @test check_misprice(stab, columns, dual) == is_misprice
         end
@@ -579,7 +579,7 @@ function test_angle_measured_from_iteration_in_point()
     update_stabilization_after_master_optim!(stab, Phase2(), center)
     update_stabilization_after_master_optim!(stab, Phase2(), out)
     update_stabilization_after_pricing_optim!(
-        stab, ws, GeneratedColumns(PricingPrimalSolution[]), get_master(ws), 10.0, out
+        stab, ws, GeneratedColumns(_SpSolution[]), get_master(ws), 10.0, out
     )
     @test stab.stab_center === out
     # no column: g = rhs = 1 on row 1, 1 * (3 - 1) = 2 > 0: 0.5 - 0.1 = 0.4
@@ -602,7 +602,7 @@ function _price!(stab, ws, best)
     sp_id = PricingSubproblemId(1)
     columns = set_of_columns(ws)
     if !isnothing(best)
-        set_best_solution!(columns, sp_id, PricingPrimalSolution(sp_id, best))
+        set_best_solution!(columns, sp_id, best)
     end
     update_stabilization_after_pricing_optim!(
         stab, ws, columns, get_master(ws), -Inf, _make_dual_sol(0.0)

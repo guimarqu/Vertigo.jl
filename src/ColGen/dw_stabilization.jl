@@ -161,10 +161,8 @@ function update_stabilization_after_pricing_optim!(
         # A pricer may return no solution, e.g. none below its threshold: that
         # subproblem is absent and left out of the subgradient, which is exact
         # when its multiplicity is a lower convexity bound of zero.
-        stab.oracle_sols = Dict(
-            sp_id => load_solution!(pricing_sol)
-            for (sp_id, pricing_sol) in generated_columns.best_solutions
-        )
+        # A copy: after a misprice, the next pricing replaces the best solutions.
+        stab.oracle_sols = copy(generated_columns.best_solutions)
     end
 
     if is_minimization(ws)
@@ -194,9 +192,8 @@ function check_misprice(
     ws = stab.ws
     decomp = ws.decomp
 
-    for pricing_sol in generated_columns.collection
-        sp_id = pricing_sol.sp_id
-        sol = load_solution!(pricing_sol)
+    for sol in generated_columns.collection
+        sp_id = sol.sp_id
 
         # Compute RC at π^out (the original LP dual, not the smoothed one)
         sp_rc_at_out = _compute_sp_reduced_costs(

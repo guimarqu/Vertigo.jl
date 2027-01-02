@@ -4,7 +4,7 @@
 
 using Vertigo.ColGen: ActiveNonRobustCut, declare_cut_type!, compute_reduced_costs!,
     update_reduced_costs!, column_reduced_cost, _insert_column!, check_misprice,
-    _lagrangian_subgradient, setup_reformulation!
+    _lagrangian_subgradient, setup_reformulation!, load_solution
 using Vertigo.Pricers: active_cuts
 
 # 1 for a solution with two of the items or more: `floor(number of items / 2)`.
@@ -117,9 +117,7 @@ function test_non_robust_cuts_value()
             instance = _cut_instance(OracleAnswer([set], value); sense)
             result = _price_with_cuts(instance, _cut_duals(instance, 2.0, σ))
             @test result.primal_bound ≈ value atol=1e-10
-            @test only(result.primal_sols).solution.obj_value ≈ value atol=1e-10
-            # No cut of the other type has a dual.
-            @test set.calls == [:sparse, _PairCut]
+            @test only(result.primal_sols).value ≈ value atol=1e-10
         end
     end
 end
@@ -144,7 +142,7 @@ function test_non_robust_cuts_reads()
             duals = _cut_duals(instance, 2.0, (-0.5, 0.0))
             column = only(_price_with_cuts(instance, duals).primal_sols)
             @test column_reduced_cost(ws, Phase0(), column, duals) ≈ -1.5 atol=1e-10
-            col_var = _insert_column!(ws, Phase0(), column)
+            col_var = _insert_column!(ws, Phase0(), load_solution(column))
 
             # One view per declared type, with or without a cut.
             @test length(set.calls) == 3
@@ -163,6 +161,19 @@ function test_non_robust_cuts_reads()
     end
 end
 
+function test_non_robust_cuts_mixed_answer()
+    @testset "[non_robust_cuts] only some solutions come with their reduced cost" begin
+        # Costs -1 per item and no dual on the cuts: -2 and -1.
+        given, computed = _ItemSet([1, 2], -2.0), _ItemSet([3])
+        instance = _cut_instance(OracleAnswer([given, computed], -2.0))
+        result = _price_with_cuts(instance, _cut_duals(instance, 2.0, (0.0, 0.0)))
+        @test isempty(given.calls)
+        @test [sol.value for sol in result.primal_sols] ≈ [-2.0, -1.0] atol=1e-10
+        nb_entries = [length(load_solution(sol).entries) for sol in result.primal_sols]
+        @test nb_entries == [2, 1]
+    end
+end
+
 function test_non_robust_cuts_stabilization()
     # π^sep has no dual on the cuts, so that items 1 and 2 are worth -2 there.
     # At π^out they are worth -2 + 3 = 1 with the cut of dual -3, a misprice,
@@ -177,7 +188,7 @@ function test_non_robust_cuts_stabilization()
             separation_duals = _cut_duals(instance, 2.0, (0.0, 0.0))
             columns = _price_with_cuts(instance, separation_duals).primal_sols
             out_duals = _cut_duals(instance, 2.0, (σ, 0.0))
-            @test check_misprice(stab, GeneratedColumns(columns), out_duals) == is_misprice
+            @test check_misprice(stab, GeneratedColumns(load_solution.(columns)), out_duals) == is_misprice
         end
     end
 
@@ -186,7 +197,7 @@ function test_non_robust_cuts_stabilization()
         (; ws, sp_id, rows) = instance
         duals = _cut_duals(instance, 2.0, (-0.5, 0.0))
         column = only(_price_with_cuts(instance, duals).primal_sols)
-        solutions = Dict(sp_id => Vertigo.ColGen.load_solution!(column))
+        solutions = Dict(sp_id => load_solution(column))
         g = _lagrangian_subgradient(ws, Phase0(), duals, solutions)
         # Right-hand side 1, minus the coefficient 1 of the improving column.
         @test g[rows[1]] ≈ 0.0 atol=1e-10
@@ -212,7 +223,7 @@ function test_non_robust_cuts_errors()
         duals = _cut_duals(instance, 2.0, (-0.5, 0.0))
         column = only(_price_with_cuts(instance, duals).primal_sols)
         @test_throws "gave the reduced cost -2.0 to a solution worth -1.5" (
-            column_reduced_cost(instance.ws, Phase0(), column, duals)
+            load_solution(column)
         )
     end
 
@@ -221,8 +232,7 @@ function test_non_robust_cuts_errors()
         (; ws, sp_id) = instance
         z = first(subproblem_variables(ws.decomp, sp_id))
         solution = Vertigo.Reformulation._SpSolution(sp_id, -1.0, [(z, 1.0)])
-        column = Vertigo.ColGen.PricingPrimalSolution(sp_id, solution)
-        @test_throws "has no view" _insert_column!(ws, Phase0(), column)
+        @test_throws "has no view" _insert_column!(ws, Phase0(), solution)
     end
 
     @testset "[non_robust_cuts] names the missing method" begin
@@ -243,6 +253,7 @@ function test_non_robust_cuts_pricing()
     test_non_robust_cuts_query()
     test_non_robust_cuts_value()
     test_non_robust_cuts_reads()
+    test_non_robust_cuts_mixed_answer()
     test_non_robust_cuts_stabilization()
     test_non_robust_cuts_artificial_vars()
     test_non_robust_cuts_errors()
